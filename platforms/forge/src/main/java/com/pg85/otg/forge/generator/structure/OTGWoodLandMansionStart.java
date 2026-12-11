@@ -1,5 +1,6 @@
 package com.pg85.otg.forge.generator.structure;
 
+import com.michaelsebero.extendedbuildheight.api.BuildHeight;
 import java.util.List;
 import java.util.Random;
 
@@ -60,7 +61,7 @@ public class OTGWoodLandMansionStart extends StructureStart
         int j1 = ((ForgeWorld)((ForgeEngine)OTG.getEngine()).getWorld(world)).getChunkGenerator().getHighestBlockInCurrentlyPopulatingChunk(7 + i, 7 + j);
         int k1 = Math.min(Math.min(k, l), Math.min(i1, j1));
 
-        if (k1 <= 0 || k1 > 255)
+        if (k1 <= 0 || k1 >= BuildHeight.getBuildHeight(world) - 1)
         {
             this.isValid = false;
         } else {

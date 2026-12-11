@@ -139,6 +139,11 @@ public final class WorldLoader
 
     public ForgeWorld getWorld(World world)
     {
+    	if(world instanceof com.pg85.otg.forge.layers.LayerProxyWorld)
+    	{
+    		// The hidden world of a dimension layer: its OTG world, or null if the layer isn't made by OTG.
+    		return com.pg85.otg.forge.layers.LayerManager.getLayerForgeWorld(world);
+    	}
     	if(world.provider.getDimension() == 0)
     	{
     		return this.getOverWorld();
@@ -298,6 +303,7 @@ public final class WorldLoader
     
     private void removeAllWorlds()
     {
+    	com.pg85.otg.forge.layers.LayerManager.removeAll();
     	ArrayList<ForgeWorld> worldsToRemove = new ArrayList<ForgeWorld>();
     	synchronized(this.worlds)
     	{

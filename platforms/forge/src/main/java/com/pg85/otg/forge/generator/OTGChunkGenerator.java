@@ -123,15 +123,51 @@ public class OTGChunkGenerator implements IChunkGenerator
     	}
     }
 
+    // Stacked dimension layers: a world with DimensionLayers is made by its layers' generators.
+    private com.pg85.otg.forge.layers.LayeredWorld layeredWorld;
+    private boolean layersChecked;
+    private Boolean hasLayers;
+
+    private com.pg85.otg.forge.layers.LayeredWorld getLayeredWorld()
+    {
+    	if(!this.layersChecked)
+    	{
+    		if(this.hasLayers == null)
+    		{
+    			// Layers chosen in the world creation menu as well as those of the preset's WorldConfig.ini.
+    			this.hasLayers = com.pg85.otg.forge.layers.LayerManager.hasLayers(this.world);
+    		}
+    		if(!this.hasLayers)
+    		{
+    			this.layersChecked = true;
+    		} else {
+    			this.layeredWorld = com.pg85.otg.forge.layers.LayerManager.get(this.world);
+    			this.layersChecked = this.layeredWorld != null;
+    		}
+    	}
+    	return this.layeredWorld;
+    }
+
     @Override
     public Chunk generateChunk(int chunkX, int chunkZ)
     {
+    	com.pg85.otg.forge.layers.LayeredWorld layered = getLayeredWorld();
+    	if(layered != null)
+    	{
+    		return layered.generateChunk(chunkX, chunkZ);
+    	}
 		return getBlocks(chunkX, chunkZ, true);
     }
 
     @Override
     public void populate(int chunkX, int chunkZ)
     {
+    	com.pg85.otg.forge.layers.LayeredWorld layered = getLayeredWorld();
+    	if(layered != null)
+    	{
+    		layered.populate(chunkX, chunkZ);
+    		return;
+    	}
         ChunkCoordinate chunkCoord = ChunkCoordinate.fromChunkCoords(chunkX, chunkZ);
         this.unloadedChunksCache.remove(chunkCoord);
     	if(this.testMode)
@@ -255,7 +291,7 @@ public class OTGChunkGenerator implements IChunkGenerator
     		ChunkCoordinate chunkCoord = ChunkCoordinate.fromChunkCoords(chunkX, chunkZ);
     		synchronized(chunkBufferLock)
     		{
-	    		chunkBuffer = new ForgeChunkBuffer(chunkCoord);
+	    		chunkBuffer = new ForgeChunkBuffer(chunkCoord, this.world.getWorldHeight());
 	    		this.chunkProviderOTG.generate(chunkBuffer);
 	    		chunk = chunkBuffer.toChunk(this.world.getWorld());
 		        chunkBuffer = null;
@@ -328,7 +364,7 @@ public class OTGChunkGenerator implements IChunkGenerator
 	    	chunk = new Chunk(this.world.getWorld(), chunkX, chunkZ);
 	    	synchronized(chunkBufferLock)
 	    	{
-				chunkBuffer = new ForgeChunkBuffer(chunkCoord);
+				chunkBuffer = new ForgeChunkBuffer(chunkCoord, this.world.getWorldHeight());
 				this.chunkProviderOTG.generate(chunkBuffer);
 				chunk = chunkBuffer.toChunk(this.world.getWorld());
 				chunkBuffer = null;
@@ -336,11 +372,10 @@ public class OTGChunkGenerator implements IChunkGenerator
 			unloadedChunksCache.put(chunkCoord, chunk);
     	}
 		
-		cachedColumn = new LocalMaterialData[256];
-
-    	LocalMaterialData[] blocksInColumn = new LocalMaterialData[256];
+    	int worldHeight = this.world.getWorldHeight();
+    	LocalMaterialData[] blocksInColumn = new LocalMaterialData[worldHeight];
     	IBlockState blockInChunk;
-    	for(short y = 0; y < 256; y++)
+    	for(int y = 0; y < worldHeight; y++)
         {
         	blockInChunk = chunk.getBlockState(new BlockPos(blockX, y, blockZ));
         	if(blockInChunk != null)
@@ -350,7 +385,7 @@ public class OTGChunkGenerator implements IChunkGenerator
         		break;
         	}
         }
-		unloadedBlockColumnsCache.put(blockPos, cachedColumn);
+		unloadedBlockColumnsCache.put(blockPos, blocksInColumn);
 		
         return blocksInColumn;
     }
@@ -363,7 +398,7 @@ public class OTGChunkGenerator implements IChunkGenerator
     public LocalMaterialData getMaterialInUnloadedChunk(int x, int y, int z)
     {
     	LocalMaterialData[] blockColumn = getBlockColumnInUnloadedChunk(x,z);
-        return blockColumn[y];
+        return y < blockColumn.length ? blockColumn[y] : null;
     }
 
     public int getHighestBlockYInUnloadedChunk(int x, int z, boolean findSolid, boolean findLiquid, boolean ignoreLiquid, boolean ignoreSnow)
@@ -375,9 +410,13 @@ public class OTGChunkGenerator implements IChunkGenerator
     	boolean isLiquid;
     	boolean isSolid;
     	
-        for(int y = 255; y > -1; y--)
+        for(int y = blockColumn.length - 1; y > -1; y--)
         {
         	material = (ForgeMaterialData) blockColumn[y];
+        	if(material == null)
+        	{
+        		continue;
+        	}
         	isLiquid = material.isLiquid();
         	isSolid = material.isSolid() || (!ignoreSnow && material.isMaterial(DefaultMaterial.SNOW));
         	if(!(isLiquid && ignoreLiquid))
@@ -397,7 +436,7 @@ public class OTGChunkGenerator implements IChunkGenerator
     
     public void setBlock(int x, int y, int z, LocalMaterialData material, NamedBinaryTag metaDataTag)
     {
-        if (y < PluginStandardValues.WORLD_DEPTH || y >= PluginStandardValues.WORLD_HEIGHT)
+        if (y < PluginStandardValues.WORLD_DEPTH || y >= this.world.getWorldHeight())
         {
             return;
         }
@@ -469,18 +508,34 @@ public class OTGChunkGenerator implements IChunkGenerator
     @Override
     public void recreateStructures(Chunk chunkIn, int chunkX, int chunkZ)
     {
+    	com.pg85.otg.forge.layers.LayeredWorld layered = getLayeredWorld();
+    	if(layered != null)
+    	{
+    		layered.recreateStructures(chunkIn, chunkX, chunkZ);
+    		return;
+    	}
     	this.world.recreateStructures(chunkIn, chunkX, chunkZ);
     }
 
     @Override
     public boolean generateStructures(Chunk chunkIn, int x, int z)
     {
+    	com.pg85.otg.forge.layers.LayeredWorld layered = getLayeredWorld();
+    	if(layered != null)
+    	{
+    		return layered.generateStructures(chunkIn, x, z);
+    	}
         return false;
     }
 
 	@Override
     public boolean isInsideStructure(World worldIn, String structureName, BlockPos pos)
     {
+    	com.pg85.otg.forge.layers.LayeredWorld layered = getLayeredWorld();
+    	if(layered != null)
+    	{
+    		return layered.isInsideStructure(worldIn, structureName, pos);
+    	}
 		// TODO: Is it okay to not use worldIn here?
 		return this.world.isInsideStructure(structureName, pos);
     }
@@ -488,6 +543,11 @@ public class OTGChunkGenerator implements IChunkGenerator
     @Override
     public BlockPos getNearestStructurePos(World worldIn, String structureName, BlockPos blockPos, boolean p_180513_4_)
     {
+    	com.pg85.otg.forge.layers.LayeredWorld layered = getLayeredWorld();
+    	if(layered != null)
+    	{
+    		return layered.getNearestStructurePos(worldIn, structureName, blockPos, p_180513_4_);
+    	}
 		// TODO: Is it okay to not use worldIn here?
     	return this.world.getNearestStructurePos(structureName, blockPos, p_180513_4_);
     }    
@@ -496,7 +556,7 @@ public class OTGChunkGenerator implements IChunkGenerator
     public int getHighestBlockInCurrentlyPopulatingChunk(int x, int z)
     {
     	LocalMaterialData material;
-    	for(int i = PluginStandardValues.WORLD_HEIGHT - 1; i > PluginStandardValues.WORLD_DEPTH; i--)
+    	for(int i = this.world.getWorldHeight() - 1; i > PluginStandardValues.WORLD_DEPTH; i--)
     	{
     		material = chunkBuffer.getBlock(x, i, z);
     		if(material != null && !material.isEmptyOrAir())
@@ -513,6 +573,11 @@ public class OTGChunkGenerator implements IChunkGenerator
     @Override
     public List<SpawnListEntry> getPossibleCreatures(EnumCreatureType paramaca, BlockPos blockPos)
     {
+    	com.pg85.otg.forge.layers.LayeredWorld layered = getLayeredWorld();
+    	if(layered != null)
+    	{
+    		return layered.getPossibleCreatures(paramaca, blockPos);
+    	}
         return this.world.getPossibleCreatures(paramaca, blockPos);
     }
 }

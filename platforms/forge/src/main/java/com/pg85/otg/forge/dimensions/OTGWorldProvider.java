@@ -142,6 +142,14 @@ public class OTGWorldProvider extends WorldProviderSurface
     @Override
     public boolean isSurfaceWorld()
     {
+    	if(this.world != null && this.world.isRemote)
+    	{
+    		Boolean layerValue = layerIsSurfaceWorld();
+    		if(layerValue != null)
+    		{
+    			return layerValue.booleanValue();
+    		}
+    	}
     	DimensionConfig dimConfig = getDimensionConfig();
         return dimConfig != null ? dimConfig.Settings.IsSurfaceWorld : WorldStandardValues.IsSurfaceWorld.getDefaultValue();
     }
@@ -163,6 +171,13 @@ public class OTGWorldProvider extends WorldProviderSurface
 
     @Override
     public BlockPos getRandomizedSpawnPoint()
+    {
+    	BlockPos spawn = getRandomizedSpawnPointInColumn();
+    	// In a stacked world, spawn in the spawn layer rather than on top of the highest one.
+    	return this.world.isRemote ? spawn : com.pg85.otg.forge.layers.LayerManager.adjustSpawn(this.world, spawn);
+    }
+
+    private BlockPos getRandomizedSpawnPointInColumn()
     {
     	DimensionConfig dimConfig = getDimensionConfig();   	
     	if(dimConfig != null && dimConfig.Settings.SpawnPointSet)
@@ -233,6 +248,16 @@ public class OTGWorldProvider extends WorldProviderSurface
     @Override
     public Vec3d getFogColor(float p_76562_1_, float p_76562_2_)
     {
+    	com.pg85.otg.forge.layers.LayerLayout.Entry layer = com.pg85.otg.forge.layers.client.ClientLayers.getForeignCameraLayer(this.world);
+    	if(layer != null)
+    	{
+    		net.minecraft.world.WorldProvider provider = com.pg85.otg.forge.layers.client.ClientLayers.getProvider(this.world, layer);
+    		if(provider != null)
+    		{
+    			return provider.getFogColor(p_76562_1_, p_76562_2_);
+    		}
+    		return layer.useCustomFogColor ? new Vec3d(layer.fogRed, layer.fogGreen, layer.fogBlue) : super.getFogColor(p_76562_1_, p_76562_2_);
+    	}
     	DimensionConfig dimConfig = getDimensionConfig();
         return dimConfig != null && dimConfig.Settings.UseCustomFogColor ? new Vec3d(dimConfig.Settings.FogColorRed, dimConfig.Settings.FogColorGreen, dimConfig.Settings.FogColorBlue) : super.getFogColor(p_76562_1_, p_76562_2_);
     }
@@ -243,6 +268,12 @@ public class OTGWorldProvider extends WorldProviderSurface
     @Override
     public boolean doesXZShowFog(int x, int z)
     {
+    	com.pg85.otg.forge.layers.LayerLayout.Entry layer = com.pg85.otg.forge.layers.client.ClientLayers.getForeignCameraLayer(this.world);
+    	if(layer != null)
+    	{
+    		net.minecraft.world.WorldProvider provider = com.pg85.otg.forge.layers.client.ClientLayers.getProvider(this.world, layer);
+    		return provider != null ? provider.doesXZShowFog(x, z) : layer.doesXZShowFog;
+    	}
     	DimensionConfig dimConfig = getDimensionConfig();
         return dimConfig != null ? dimConfig.Settings.DoesXZShowFog : WorldStandardValues.DoesXZShowFog.getDefaultValue();
     }
@@ -256,6 +287,12 @@ public class OTGWorldProvider extends WorldProviderSurface
     @Override
     public double getVoidFogYFactor()
     {
+    	com.pg85.otg.forge.layers.LayerLayout.Entry layer = com.pg85.otg.forge.layers.client.ClientLayers.getForeignCameraLayer(this.world);
+    	if(layer != null)
+    	{
+    		net.minecraft.world.WorldProvider provider = com.pg85.otg.forge.layers.client.ClientLayers.getProvider(this.world, layer);
+    		return provider != null ? provider.getVoidFogYFactor() : layer.voidFogYFactor;
+    	}
     	DimensionConfig dimConfig = getDimensionConfig();
     	return dimConfig != null ? dimConfig.Settings.VoidFogYFactor : WorldStandardValues.VoidFogYFactor.getDefaultValue();
     }
@@ -265,6 +302,12 @@ public class OTGWorldProvider extends WorldProviderSurface
     @Override
     public boolean isSkyColored()
     {
+    	com.pg85.otg.forge.layers.LayerLayout.Entry layer = com.pg85.otg.forge.layers.client.ClientLayers.getForeignCameraLayer(this.world);
+    	if(layer != null)
+    	{
+    		net.minecraft.world.WorldProvider provider = com.pg85.otg.forge.layers.client.ClientLayers.getProvider(this.world, layer);
+    		return provider != null ? provider.isSkyColored() : layer.isSkyColored;
+    	}
     	DimensionConfig dimConfig = getDimensionConfig();
         return dimConfig != null ? dimConfig.Settings.IsSkyColored : WorldStandardValues.IsSkyColored.getDefaultValue();
     }
@@ -288,8 +331,32 @@ public class OTGWorldProvider extends WorldProviderSurface
     @Override
     public float getCloudHeight()
     {
+    	// A height chosen in Embeddium's video settings wins, as it does in other dimensions.
+    	int configured = com.pg85.otg.forge.compat.EmbeddiumCompat.getConfiguredCloudHeight();
+    	if(configured >= 0)
+    	{
+    		return configured;
+    	}
+    	com.pg85.otg.forge.layers.LayerLayout.Entry layer = com.pg85.otg.forge.layers.client.ClientLayers.getForeignCameraLayer(this.world);
+    	if(layer != null)
+    	{
+    		net.minecraft.world.WorldProvider provider = com.pg85.otg.forge.layers.client.ClientLayers.getProvider(this.world, layer);
+    		return (provider != null ? provider.getCloudHeight() : layer.cloudHeight) + layer.getOffset();
+    	}
     	DimensionConfig dimConfig = getDimensionConfig();
-    	return dimConfig != null ? dimConfig.Settings.CloudHeight : WorldStandardValues.CloudHeight.getDefaultValue();
+    	return (dimConfig != null ? dimConfig.Settings.CloudHeight : WorldStandardValues.CloudHeight.getDefaultValue()) + selfLayerOffset();
+    }
+
+    /**
+     * How far the camera's layer moves this world's own terrain up, when the
+     * camera is in a layer of this world (the middle layer of the menu).
+     * Heights in its settings, like the clouds', move with the terrain.
+     */
+    @SideOnly(Side.CLIENT)
+    private int selfLayerOffset()
+    {
+    	com.pg85.otg.forge.layers.LayerLayout.Entry layer = com.pg85.otg.forge.layers.client.ClientLayers.getCameraLayer(this.world);
+    	return layer != null && layer.sourceType == com.pg85.otg.configuration.world.DimensionLayer.SourceType.Self ? layer.getOffset() : 0;
     }
 
     @Override
@@ -364,6 +431,14 @@ public class OTGWorldProvider extends WorldProviderSurface
     @Override
     public float calculateCelestialAngle(long worldTime, float partialTicks)
     {
+    	if(this.world != null && this.world.isRemote)
+    	{
+    		float layerAngle = layerCelestialAngle(worldTime, partialTicks);
+    		if(layerAngle >= 0)
+    		{
+    			return layerAngle;
+    		}
+    	}
     	DimensionConfig dimConfig = getDimensionConfig();
     	if(dimConfig != null && dimConfig.Settings.IsNightWorld)
     	{
@@ -376,6 +451,16 @@ public class OTGWorldProvider extends WorldProviderSurface
     @Override
     public double getHorizon()
     {
+    	if(this.world != null && this.world.isRemote)
+    	{
+    		double layerHorizon = layerHorizon();
+    		if(layerHorizon != Double.MIN_VALUE)
+    		{
+    			return layerHorizon;
+    		}
+    		WorldConfig worldConfig = getWorldConfig();
+    		return (worldConfig != null ? worldConfig.waterLevelMax : this.world.getSeaLevel()) + selfLayerOffset();
+    	}
     	WorldConfig worldConfig = getWorldConfig();
     	return worldConfig != null ? worldConfig.waterLevelMax : this.world.getSeaLevel();
     }
@@ -383,12 +468,32 @@ public class OTGWorldProvider extends WorldProviderSurface
     @Override
     public boolean canDoLightning(net.minecraft.world.chunk.Chunk chunk)
     {
-    	DimensionConfig dimConfig = getDimensionConfig();
-        return dimConfig != null ? dimConfig.Settings.CanDoLightning : WorldStandardValues.CanDoLightning.getDefaultValue();
+    	// Stacked worlds strike lightning in each layer from its own weather, see LayerWeather.
+    	if (this.world != null && !this.world.isRemote && com.pg85.otg.forge.layers.LayerManager.get(this.world) != null)
+    	{
+    		return false;
+    	}
+    	return getCanDoLightningSetting();
     }
 
     @Override
     public boolean canDoRainSnowIce(net.minecraft.world.chunk.Chunk chunk)
+    {
+    	// Stacked worlds make snow and ice in each layer from its own weather, see LayerWeather.
+    	if (this.world != null && !this.world.isRemote && com.pg85.otg.forge.layers.LayerManager.get(this.world) != null)
+    	{
+    		return false;
+    	}
+    	return getCanDoRainSnowIceSetting();
+    }
+
+    public boolean getCanDoLightningSetting()
+    {
+    	DimensionConfig dimConfig = getDimensionConfig();
+        return dimConfig != null ? dimConfig.Settings.CanDoLightning : WorldStandardValues.CanDoLightning.getDefaultValue();
+    }
+
+    public boolean getCanDoRainSnowIceSetting()
     {
     	DimensionConfig dimConfig = getDimensionConfig();
     	return dimConfig != null ? dimConfig.Settings.CanDoRainSnowIce : WorldStandardValues.CanDoRainSnowIce.getDefaultValue();
@@ -426,6 +531,15 @@ public class OTGWorldProvider extends WorldProviderSurface
     @Override
     public net.minecraftforge.client.IRenderHandler getSkyRenderer()
     {
+    	com.pg85.otg.forge.layers.LayerLayout.Entry layer = com.pg85.otg.forge.layers.client.ClientLayers.getForeignCameraLayer(this.world);
+    	if(layer != null)
+    	{
+    		net.minecraft.world.WorldProvider provider = com.pg85.otg.forge.layers.client.ClientLayers.getProvider(this.world, layer);
+    		if(provider != null)
+    		{
+    			return com.pg85.otg.forge.layers.client.ClientLayers.getSkyRenderer(provider);
+    		}
+    	}
     	return super.getSkyRenderer(); // TODO: Replace this with custom sky renderer?
     }
 
@@ -484,5 +598,100 @@ public class OTGWorldProvider extends WorldProviderSurface
     {
     	return true;
         //return !(this instanceof WorldProviderSurface); // TODO: Figure out if we actually need this, also for night worlds.
+    }
+
+    // Stacked dimension layers (see the layers package)
+
+    @SideOnly(Side.CLIENT)
+    private Boolean layerIsSurfaceWorld()
+    {
+    	com.pg85.otg.forge.layers.LayerLayout.Entry layer = com.pg85.otg.forge.layers.client.ClientLayers.getForeignCameraLayer(this.world);
+    	if(layer == null)
+    	{
+    		return null;
+    	}
+    	net.minecraft.world.WorldProvider provider = com.pg85.otg.forge.layers.client.ClientLayers.getProvider(this.world, layer);
+    	return provider != null ? provider.isSurfaceWorld() : layer.isSurfaceWorld;
+    }
+
+    @SideOnly(Side.CLIENT)
+    private float layerCelestialAngle(long worldTime, float partialTicks)
+    {
+    	com.pg85.otg.forge.layers.LayerLayout.Entry layer = com.pg85.otg.forge.layers.client.ClientLayers.getForeignCameraLayer(this.world);
+    	if(layer == null)
+    	{
+    		return -1;
+    	}
+    	net.minecraft.world.WorldProvider provider = com.pg85.otg.forge.layers.client.ClientLayers.getProvider(this.world, layer);
+    	if(provider != null)
+    	{
+    		return provider.calculateCelestialAngle(worldTime, partialTicks);
+    	}
+    	return layer.isNightWorld ? 0.49837038f : -1;
+    }
+
+    @SideOnly(Side.CLIENT)
+    private double layerHorizon()
+    {
+    	com.pg85.otg.forge.layers.LayerLayout.Entry layer = com.pg85.otg.forge.layers.client.ClientLayers.getForeignCameraLayer(this.world);
+    	if(layer == null)
+    	{
+    		return Double.MIN_VALUE;
+    	}
+    	net.minecraft.world.WorldProvider provider = com.pg85.otg.forge.layers.client.ClientLayers.getProvider(this.world, layer);
+    	return (provider != null ? provider.getHorizon() : layer.horizon) + layer.getOffset();
+    }
+
+    @Override
+    public float[] getLightBrightnessTable()
+    {
+    	if(this.world != null && this.world.isRemote)
+    	{
+    		float[] table = layerLightBrightnessTable();
+    		if(table != null)
+    		{
+    			return table;
+    		}
+    	}
+    	return super.getLightBrightnessTable();
+    }
+
+    @SideOnly(Side.CLIENT)
+    private float[] layerLightBrightnessTable()
+    {
+    	com.pg85.otg.forge.layers.LayerLayout.Entry layer = com.pg85.otg.forge.layers.client.ClientLayers.getForeignCameraLayer(this.world);
+    	net.minecraft.world.WorldProvider provider = layer != null ? com.pg85.otg.forge.layers.client.ClientLayers.getProvider(this.world, layer) : null;
+    	return provider != null ? provider.getLightBrightnessTable() : null;
+    }
+
+    @Override
+    public net.minecraft.world.biome.Biome getBiomeForCoords(BlockPos pos)
+    {
+    	if(this.world != null && !this.world.isRemote && !this.world.isBlockLoaded(pos, false))
+    	{
+    		// Each layer of a stacked world has its own biomes.
+    		com.pg85.otg.forge.layers.LayeredWorld layered = com.pg85.otg.forge.layers.LayerManager.get(this.world);
+    		if(layered != null)
+    		{
+    			return layered.getBiomeForUnloaded(pos);
+    		}
+    	}
+    	return super.getBiomeForCoords(pos);
+    }
+
+    @Override
+    public WorldSleepResult canSleepAt(net.minecraft.entity.player.EntityPlayer player, BlockPos pos)
+    {
+    	if(this.world != null && !this.world.isRemote)
+    	{
+    		// A bed in a layer of the Nether or the End explodes, as it would there.
+    		com.pg85.otg.forge.layers.LayeredWorld layered = com.pg85.otg.forge.layers.LayerManager.get(this.world);
+    		com.pg85.otg.forge.layers.StackedLayer layer = layered != null ? layered.getLayerAt(pos.getY()) : null;
+    		if(layer != null && layer.getProxy() != null && !layer.entry.hasPresetSettings)
+    		{
+    			return layer.getProxy().provider.canSleepAt(player, layer.bounds.toSource(pos));
+    		}
+    	}
+    	return super.canSleepAt(player, pos);
     }
 }

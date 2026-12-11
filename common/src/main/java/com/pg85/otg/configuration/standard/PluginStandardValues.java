@@ -46,7 +46,32 @@ public class PluginStandardValues extends Settings
 
 	/**
 	 * The world height that the engine supports. Not the actual height the
-	 * world is capped at. 256 in Minecraft.
+	 * world is capped at, see {@link com.pg85.otg.common.LocalWorld#getWorldHeight()}.
+	 * 512, the most Extended Build Height allows. Settings are validated against
+	 * this; blocks above the actual height of a world are skipped when placed.
 	 */
-	public static final int WORLD_HEIGHT = 256;
+	public static final int WORLD_HEIGHT = 512;
+
+	/**
+	 * The vanilla Minecraft build height, used by worlds that are not extended.
+	 */
+	public static final int VANILLA_WORLD_HEIGHT = 256;
+
+	/**
+	 * For height limits that only filter where something is placed on the
+	 * surface (MaxHeight of objects spawned at the highest block, MaxAltitude
+	 * of boulders, reeds and surface patches): 255 or 256 was the top of a
+	 * vanilla world, so it is read as the top of the world, letting these
+	 * spawn on terrain above y=256. Lower values are kept. Limits used to pick
+	 * a random height are not passed through this, since raising them would
+	 * spread things thinner below y=256.
+	 *
+	 * @param maxHeight   The configured, inclusive upper limit.
+	 * @param worldHeight The world's build height.
+	 * @return The inclusive upper limit to use.
+	 */
+	public static int surfaceMaxHeight(int maxHeight, int worldHeight)
+	{
+		return maxHeight >= VANILLA_WORLD_HEIGHT - 1 ? Math.max(maxHeight, worldHeight - 1) : maxHeight;
+	}
 }

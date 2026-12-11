@@ -19,6 +19,17 @@ dependencies {
     implementation project(':common')
     compileOnly "com.sk89q.worldedit:worldedit-forge-mc1.11:${worldedit_forge_version}"
     compileOnly "com.sk89q.worldedit:worldedit-core:${worldedit_core_version}"
+
+    // Extended Build Height is a required mod: OTG compiles against its API and declares it as a hard dependency
+    // (see OTGPlugin). It is not on a Maven repository, so its -dev jar (MCP names) goes in platforms/forge/libs/.
+    // Build it from https://github.com/Michael-Sebero/Extended-Build-Height and copy
+    // build/libs/extended-build-height-mc1.12.2-<version>-dev.jar there when updating.
+    compileOnly files("libs/extended-build-height-mc${minecraft_version}-${extended_build_height_version}-dev.jar")
+
+    // Embeddium Legacy is required on the client: Extended Build Height leaves rendering to it (vanilla's renderer stops at
+    // y=256), and OTG reads its cloud settings. Its -dev jar goes in platforms/forge/libs/ too: build it from
+    // https://github.com/Michael-Sebero/Embeddium-Legacy and copy build/libs/embeddium-legacy-mc1.12.2-<version>-dev.jar.
+    compileOnly files("libs/embeddium-legacy-mc${minecraft_version}-${embeddium_legacy_version}-dev.jar")
 }
 
 processResources {

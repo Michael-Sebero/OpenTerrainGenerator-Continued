@@ -102,6 +102,9 @@ public class WorldStandardValues extends Settings
 		
     	DEFAULT_OCEAN_BIOME = stringSetting("DefaultOceanBiome", "Ocean"),
     	DEFAULT_FROZEN_OCEAN_BIOME = stringSetting("DefaultFrozenOceanBiome", "FrozenOcean"),
+    	DEFAULT_WARM_OCEAN_BIOME = stringSetting("DefaultWarmOceanBiome", ""),
+    	DEFAULT_LUKEWARM_OCEAN_BIOME = stringSetting("DefaultLukewarmOceanBiome", ""),
+    	DEFAULT_COLD_OCEAN_BIOME = stringSetting("DefaultColdOceanBiome", ""),
     	
     	PORTAL_COLOR = stringSetting("PortalColor", "default"),
     	PORTAL_PARTICLE_TYPE = stringSetting("PortalParticleType", "portal"),
@@ -109,9 +112,15 @@ public class WorldStandardValues extends Settings
 	;
 
     public static final Setting<Integer>
-        WORLD_HEIGHT_SCALE_BITS = intSetting("WorldHeightScaleBits", 7, 5, 8),
-        WORLD_HEIGHT_CAP_BITS = intSetting("WorldHeightCapBits", 8, 5, 8),
+        WORLD_HEIGHT_SCALE_BITS = intSetting("WorldHeightScaleBits", 7, 5, 9),
+        WORLD_HEIGHT_CAP_BITS = intSetting("WorldHeightCapBits", 8, 5, 9),
         GENERATION_DEPTH = intSetting("GenerationDepth", 10, 1, 20),
+        ISLE_SEPARATION = intSetting("IsleSeparation", 24, 0, 256),
+        CLIMATE_SCALE = intSetting("ClimateScale", 1200, 64, 1000000),
+        CLIMATE_LATITUDE = intSetting("ClimateLatitude", 0, 0, 10000000),
+        CONTINENT_SIZE = intSetting("ContinentSize", 4096, 256, 1000000),
+        CONTINENT_OCEAN_GAP = intSetting("ContinentOceanGap", 256, 16, 100000),
+        CONTINENT_LAND_CHANCE = intSetting("ContinentLandChance", 70, 0, 100),
         BIOME_RARITY_SCALE = intSetting("BiomeRarityScale", 100, 1, Integer.MAX_VALUE),
         LAND_RARITY = intSetting("LandRarity", 99, 1, 100),
         LAND_SIZE = intSetting("LandSize", 0, 0, 20),
@@ -158,7 +167,7 @@ public class WorldStandardValues extends Settings
 		CloudHeight = intSetting("CloudHeight", 128, 0, 999999),
 
 		DIMENSIONBELOWHEIGHT = intSetting("DimensionBelowHeight", 0, -999999, 999999),
-		DIMENSIONABOVEHEIGHT = intSetting("DimensionAboveHeight", 256, -999999, 999999),
+		DIMENSIONABOVEHEIGHT = intSetting("DimensionAboveHeight", PluginStandardValues.WORLD_HEIGHT, -999999, 999999),
 
 		RESPAWN_DIMENSION = intSetting("RespawnDimension", 0, -999999, 999999),
 		MOVEMENT_FACTOR = intSetting("MovementFactor", 1, 1, 999999),
@@ -174,6 +183,7 @@ public class WorldStandardValues extends Settings
         RIVERS_ENABLED = booleanSetting("RiversEnabled", true),
         GROUP_FREEZE_ENABLED = booleanSetting("FreezeAllBiomesInColdGroup", false),
         RANDOM_RIVERS = booleanSetting("RandomRivers", false),
+        // Old setting, only read to warn: rivers are always RiverBiome biomes now, as in OTG 1.16 and later.
         IMPROVED_RIVERS = booleanSetting("ImprovedRivers", false),
         FROZEN_OCEAN = booleanSetting("FrozenOcean", true),
         BETTER_SNOW_FALL = booleanSetting("BetterSnowFall", false),
@@ -264,6 +274,19 @@ public class WorldStandardValues extends Settings
 
     public static final Setting<Double>
         FROZEN_OCEAN_TEMPERATURE = doubleSetting("OceanFreezingTemperature", 0.15, 0, 2),
+        CLIMATE_TOLERANCE = doubleSetting("ClimateTolerance", 0.08, 0, 2),
+        MAX_TEMPERATURE_DIFFERENCE = doubleSetting("MaxTemperatureDifference", 0.8, 0, 100),
+        MAX_WETNESS_DIFFERENCE = doubleSetting("MaxWetnessDifference", 0.6, 0, 100),
+        CLIMATE_LATITUDE_INFLUENCE = doubleSetting("ClimateLatitudeInfluence", 0.7, 0, 1),
+        CONTINENT_COAST_ROUGHNESS = doubleSetting("ContinentCoastRoughness", 0.5, 0, 1),
+        CONTINENT_CLIMATE_VARIATION = doubleSetting("ContinentClimateVariation", 0.25, 0, 1),
+        CONTINENTAL_SCALE = doubleSetting("ContinentalScale", 1.0, 0, 10),
+        CONTINENTAL_BIAS = doubleSetting("ContinentalBias", 0.0, -1, 1),
+        BASE_HEIGHT_FRACTION = doubleSetting("BaseHeightFraction", 0.5, 0, 1),
+        BIOME_HEIGHT_WEIGHT = doubleSetting("BiomeHeightWeight", 0.25, 0, 1),
+        CONTINENTAL_HEIGHT_WEIGHT = doubleSetting("ContinentalHeightWeight", 0.05, 0, 1),
+        FALLOFF_STEEPNESS = doubleSetting("FalloffSteepness", 12.0, 0.1, 100),
+        NOISE_AMPLITUDE = doubleSetting("NoiseAmplitude", 1.0, 0, 1000),
         RAVINE_DEPTH = doubleSetting("RavineDepth", 3, 0.1, 15),
         CANYON_DEPTH = doubleSetting("CanyonDepth", 3, 0.1, 15),
         FRACTURE_HORIZONTAL = doubleSetting("FractureHorizontal", 0, -500, 500),

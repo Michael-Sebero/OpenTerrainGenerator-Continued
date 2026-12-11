@@ -84,7 +84,7 @@ public class ReedGen extends Resource
         LocalMaterialData materialC = world.getMaterial(x, y - 1, z - 1, chunkBeingPopulated);
         LocalMaterialData materialD = world.getMaterial(x, y - 1, z + 1, chunkBeingPopulated);
         if (
-    		y > this.maxAltitude || 
+    		y > PluginStandardValues.surfaceMaxHeight(this.maxAltitude, world.getWorldHeight()) || 
     		y < this.minAltitude || 
     		(
 				materialA != null && !materialA.isLiquid() &&

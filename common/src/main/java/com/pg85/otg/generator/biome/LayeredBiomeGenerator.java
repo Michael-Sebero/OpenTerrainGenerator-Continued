@@ -12,18 +12,12 @@ public abstract class LayeredBiomeGenerator extends BiomeGenerator
 {
     private Layer unZoomedLayer;
     private Layer biomeLayer;
-    private OutputType defaultOutputType = OutputType.FULL;
 
     public LayeredBiomeGenerator(LocalWorld world)
     {
         super(world);
 
         Layer[] layers = initLayers();
-
-        if (world.getConfigs().getWorldConfig().improvedRivers)
-        {
-            defaultOutputType = OutputType.WITHOUT_RIVERS;
-        }
 
         this.unZoomedLayer = layers[0];
         this.biomeLayer = layers[1];
@@ -46,11 +40,6 @@ public abstract class LayeredBiomeGenerator extends BiomeGenerator
             biomeArray = new int[x_size * z_size];
         }
         ArraysCache cache = ArraysCacheManager.getCache();
-        if (outputType == OutputType.DEFAULT_FOR_WORLD)
-            cache.outputType = defaultOutputType;
-        else
-            cache.outputType = outputType;
-
         int[] arrayOfInt = this.unZoomedLayer.getInts(world, cache, x, z, x_size, z_size);
 
         System.arraycopy(arrayOfInt, 0, biomeArray, 0, x_size * z_size);
@@ -69,10 +58,6 @@ public abstract class LayeredBiomeGenerator extends BiomeGenerator
         }
 
         ArraysCache cache = ArraysCacheManager.getCache();
-        if (outputType == OutputType.DEFAULT_FOR_WORLD)
-            cache.outputType = defaultOutputType;
-        else
-            cache.outputType = outputType;
         int[] arrayOfInt = this.biomeLayer.getInts(world, cache, x, z, x_size, z_size);
 
         System.arraycopy(arrayOfInt, 0, biomeArray, 0, x_size * z_size);

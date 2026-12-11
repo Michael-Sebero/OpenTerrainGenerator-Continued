@@ -172,7 +172,13 @@ public class SimpleSurfaceGenerator implements SurfaceGenerator
                             }
                             else if(useLayerGroundBlockForGround)
                             {
-                            	chunkBuffer.setBlock(x, y, z, layer != null ? layer.getGroundBlockReplaced(world, biomeConfig, y) : biomeConfig.getGroundBlockReplaced(world, y));
+                            	if(layer == null && y < highestBlockInColumn && chunkBuffer.getBlock(x, y + 1, z).isLiquid())
+                            	{
+                            		// Top of the ground under water: ocean, river and lake floors.
+                            		chunkBuffer.setBlock(x, y, z, biomeConfig.getUnderWaterSurfaceBlockReplaced(world, y));
+                            	} else {
+                            		chunkBuffer.setBlock(x, y, z, layer != null ? layer.getGroundBlockReplaced(world, biomeConfig, y) : biomeConfig.getGroundBlockReplaced(world, y));
+                            	}
                             }                        	
                         }
                     }

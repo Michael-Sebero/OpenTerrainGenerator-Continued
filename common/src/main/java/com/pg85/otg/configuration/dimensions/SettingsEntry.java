@@ -33,6 +33,31 @@ public class SettingsEntry
 	}	
 	
 	public boolean IsOTGPlus = WorldStandardValues.IS_OTG_PLUS.getDefaultValue();
+
+	// Dimension layers chosen in the world creation menu: a top, middle and bottom layer stacked in
+	// the same world. Each is a layer source as DimensionLayer takes it (Dimension:-1,
+	// Preset:<name>, WorldType:<name>...). An empty top or bottom layer means none; an empty middle
+	// layer is this world's own terrain. All are optional: with none chosen the world generates
+	// normally (or from the DimensionLayer lines of the preset's WorldConfig.ini, if it has any).
+	public String LayerAbove = "";
+	public int LayerAboveHeight = 128;
+	public String LayerMiddle = "";
+	public String LayerBelow = "";
+	public int LayerBelowHeight = 128;
+	/** The bedrock between layers is replaced so players can dig from one into the next. */
+	public boolean LayerDigThrough = true;
+	/** Natural holes lead down from each layer into the one below it. */
+	public boolean LayerHoles = false;
+
+	public boolean hasLayers()
+	{
+		return isSet(this.LayerAbove) || isSet(this.LayerMiddle) || isSet(this.LayerBelow);
+	}
+
+	private static boolean isSet(String layer)
+	{
+		return layer != null && !layer.trim().isEmpty();
+	}
 	public String DimensionBelow = WorldStandardValues.DIMENSIONBELOW.getDefaultValue();
 	public String DimensionAbove = WorldStandardValues.DIMENSIONABOVE.getDefaultValue();
 	public int DimensionBelowHeight = WorldStandardValues.DIMENSIONBELOWHEIGHT.getDefaultValue();
@@ -118,6 +143,13 @@ public class SettingsEntry
 		clone.SpawnPointY = this.SpawnPointY;
 		clone.SpawnPointZ = this.SpawnPointZ;
 		clone.IsOTGPlus = this.IsOTGPlus;
+		clone.LayerAbove = this.LayerAbove;
+		clone.LayerAboveHeight = this.LayerAboveHeight;
+		clone.LayerMiddle = this.LayerMiddle;
+		clone.LayerBelow = this.LayerBelow;
+		clone.LayerBelowHeight = this.LayerBelowHeight;
+		clone.LayerDigThrough = this.LayerDigThrough;
+		clone.LayerHoles = this.LayerHoles;
 		clone.TeleportToSpawnOnly = this.TeleportToSpawnOnly;
 		clone.UseCustomFogColor = this.UseCustomFogColor;
 		clone.VoidFogYFactor = this.VoidFogYFactor;

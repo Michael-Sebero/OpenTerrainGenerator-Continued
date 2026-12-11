@@ -64,7 +64,7 @@ public class LayerBiomeBorder extends Layer
                         if ((northCheck != biomeId) || (eastCheck != biomeId) || (westCheck != biomeId) || (southCheck != biomeId))
                         {
                             // if it is suitable, set the edge biome
-                            selection = (selection & (IslandBit | RiverBits | IceBit)) | LandBit | bordersTo[biomeId] | BiomeBitsAreSetBit;
+                            selection = (selection & (IslandBit | OceanIsleBit | RiverBits | IceBit)) | LandBit | bordersTo[biomeId] | BiomeBitsAreSetBit;
                         }
                         else if(improvedBiomeBorders)
                         {
@@ -78,7 +78,7 @@ public class LayerBiomeBorder extends Layer
                                 if ((nwCheck != biomeId) || (neCheck != biomeId) || (swCheck != biomeId) || (seCheck != biomeId))
                                 {
                                     // if the second test is suitable, set the edge biome
-                                    selection = (selection & (IslandBit | RiverBits | IceBit)) | LandBit | bordersTo[biomeId] | BiomeBitsAreSetBit;
+                                    selection = (selection & (IslandBit | OceanIsleBit | RiverBits | IceBit)) | LandBit | bordersTo[biomeId] | BiomeBitsAreSetBit;
                                 }
                                 // if the selection isn't suitable at this point, we can be almost certain that it's not an edge
                             }

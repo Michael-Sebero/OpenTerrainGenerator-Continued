@@ -25,6 +25,7 @@ public class BiomeResourcesManager
 
         // Functions in WorldConfigs
         registerConfigFunction("BiomeGroup", BiomeGroup.class);
+        registerConfigFunction("DimensionLayer", com.pg85.otg.configuration.world.DimensionLayer.class);
         
         registerConfigFunction("BlockFallback", BlockFallback.class);
 
@@ -41,6 +42,8 @@ public class BiomeResourcesManager
         registerConfigFunction("Liquid", LiquidGen.class);
         registerConfigFunction("Ore", OreGen.class);
         registerConfigFunction("Plant", PlantGen.class);
+        registerConfigFunction("Scatter", ScatterGen.class);
+        registerConfigFunction("Group", GroupGen.class);
         registerConfigFunction("UnderWaterPlant", UnderWaterPlantGen.class);
         registerConfigFunction("Reed", ReedGen.class);
         registerConfigFunction("Sapling", SaplingGen.class);

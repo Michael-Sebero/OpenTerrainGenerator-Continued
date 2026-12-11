@@ -358,7 +358,8 @@ public class BO4CustomStructure extends CustomStructure
 				}
 			}
 
-			if(startY < config.minHeight || startY > config.maxHeight)
+			int maxHeight = config.spawnHeight == SpawnHeightEnum.randomY ? config.maxHeight : PluginStandardValues.surfaceMaxHeight(config.maxHeight, world.getWorldHeight());
+			if(startY < config.minHeight || startY > maxHeight)
 			{
 				return false;
 			}

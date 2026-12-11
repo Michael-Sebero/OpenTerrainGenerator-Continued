@@ -76,7 +76,7 @@ public class OTGHooks
 		{
 			if(entity.world.provider instanceof OTGWorldProvider)
 			{
-				return ((OTGWorldProvider)entity.world.provider).getGravityFactor();
+				return layerGravityFactor(entity);
 			} else {
 				return 0.08D;
 			}
@@ -94,7 +94,7 @@ public class OTGHooks
 		if(isOTGInstalled() && entity.world.provider instanceof OTGWorldProvider)
 		{
 	    	double baseGravityFactor = WorldStandardValues.GravityFactor.getDefaultValue();
-	    	double gravityFactor = ((OTGWorldProvider)entity.world.provider).getGravityFactor();
+	    	double gravityFactor = layerGravityFactor(entity);
 	    	return 0.03999999910593033D * (double)(gravityFactor / baseGravityFactor);
 		} else {
 			return 0.03999999910593033D;
@@ -106,7 +106,7 @@ public class OTGHooks
 		if(isOTGInstalled() && entity.world.provider instanceof OTGWorldProvider)
 		{
 	    	double baseGravityFactor = WorldStandardValues.GravityFactor.getDefaultValue();
-	    	double gravityFactor = ((OTGWorldProvider)entity.world.provider).getGravityFactor();
+	    	double gravityFactor = layerGravityFactor(entity);
 	    	return 0.05000000074505806D * (double)(gravityFactor / baseGravityFactor);
 		} else {
 			return 0.05000000074505806D;
@@ -118,7 +118,7 @@ public class OTGHooks
 		if(isOTGInstalled() && entity.world.provider instanceof OTGWorldProvider)
 		{
 	    	double baseGravityFactor = WorldStandardValues.GravityFactor.getDefaultValue();
-	    	double gravityFactor = ((OTGWorldProvider)entity.world.provider).getGravityFactor();
+	    	double gravityFactor = layerGravityFactor(entity);
 	    	return -0.03999999910593033D * (double)(gravityFactor / baseGravityFactor);
 		} else {
 			return -0.03999999910593033D;
@@ -130,7 +130,7 @@ public class OTGHooks
 		if(isOTGInstalled() && entity.world.provider instanceof OTGWorldProvider)
 		{
 	    	double baseGravityFactor = WorldStandardValues.GravityFactor.getDefaultValue();
-	    	double gravityFactor = ((OTGWorldProvider)entity.world.provider).getGravityFactor();
+	    	double gravityFactor = layerGravityFactor(entity);
 	    	return 0.03999999910593033D * (double)(gravityFactor / baseGravityFactor);
 		} else {
 			return 0.03999999910593033D;
@@ -142,7 +142,7 @@ public class OTGHooks
 		if(isOTGInstalled() && entity.world.provider instanceof OTGWorldProvider)
 		{
 	    	double baseGravityFactor = WorldStandardValues.GravityFactor.getDefaultValue();
-	    	double gravityFactor = ((OTGWorldProvider)entity.world.provider).getGravityFactor();
+	    	double gravityFactor = layerGravityFactor(entity);
 	    	return 0.03999999910593033D * (double)(gravityFactor / baseGravityFactor);
 		} else {
 			return 0.03999999910593033D;
@@ -154,7 +154,7 @@ public class OTGHooks
 		if(isOTGInstalled() && entity.world.provider instanceof OTGWorldProvider)
 		{
 	    	double baseGravityFactor = WorldStandardValues.GravityFactor.getDefaultValue();
-	    	double gravityFactor = ((OTGWorldProvider)entity.world.provider).getGravityFactor();
+	    	double gravityFactor = layerGravityFactor(entity);
 	    	return 0.05999999865889549D * (double)(gravityFactor / baseGravityFactor);
 		} else {
 			return 0.05999999865889549D;
@@ -166,7 +166,7 @@ public class OTGHooks
 		if(isOTGInstalled() && entity.world.provider instanceof OTGWorldProvider)
 		{
 	    	double baseGravityFactor = WorldStandardValues.GravityFactor.getDefaultValue();
-	    	double gravityFactor = ((OTGWorldProvider)entity.world.provider).getGravityFactor();
+	    	double gravityFactor = layerGravityFactor(entity);
 	    	return 0.04D * (double)(gravityFactor / baseGravityFactor);
 		} else {
 			return 0.04D;
@@ -178,7 +178,7 @@ public class OTGHooks
 		if(isOTGInstalled() && entity.world.provider instanceof OTGWorldProvider)
 		{
 	    	double baseGravityFactor = WorldStandardValues.GravityFactor.getDefaultValue();
-	    	double gravityFactor = ((OTGWorldProvider)entity.world.provider).getGravityFactor();
+	    	double gravityFactor = layerGravityFactor(entity);
 	    	return (float)(0.03F * (double)(gravityFactor / baseGravityFactor));
 		} else {
 			return 0.03F;
@@ -190,7 +190,7 @@ public class OTGHooks
 		if(isOTGInstalled() && entity.world.provider instanceof OTGWorldProvider)
 		{
 	    	double baseGravityFactor = WorldStandardValues.GravityFactor.getDefaultValue();
-	    	double gravityFactor = ((OTGWorldProvider)entity.world.provider).getGravityFactor();
+	    	double gravityFactor = layerGravityFactor(entity);
 	    	return 0.03999999910593033D * (double)(gravityFactor / baseGravityFactor);
 		} else {
 			return 0.03999999910593033D;
@@ -202,7 +202,7 @@ public class OTGHooks
 		if(isOTGInstalled() && entity.world.provider instanceof OTGWorldProvider)
 		{
 	    	double baseGravityFactor = WorldStandardValues.GravityFactor.getDefaultValue();
-	    	double gravityFactor = ((OTGWorldProvider)entity.world.provider).getGravityFactor();
+	    	double gravityFactor = layerGravityFactor(entity);
 	    	return 0.029999999329447746D * (double)(gravityFactor / baseGravityFactor);
 		} else {
 			return 0.029999999329447746D;
@@ -318,4 +318,100 @@ public class OTGHooks
             }
         });
     }
+
+	// Dimension layers
+
+	// Gravity of the world, or of the stacked dimension layer the entity is in.
+	private static double layerGravityFactor(Entity entity)
+	{
+		double layerGravity = com.pg85.otg.forge.layers.LayerGravity.getGravityFactor(entity.world, entity.posY);
+		return layerGravity >= 0 ? layerGravity : ((OTGWorldProvider)entity.world.provider).getGravityFactor();
+	}
+
+	// Called by Chunk.getBiome(BlockPos, BiomeProvider), see OTGClassTransformer.
+	public static Object getLayerBiome(Object chunk, Object pos)
+	{
+		Object layerBiomes = ((com.pg85.otg.forge.asm.excluded.IOTGLayeredChunk)chunk).otgGetLayerBiomes();
+		if(layerBiomes == null)
+		{
+			return null;
+		}
+		Biome[][] biomesBySection = (Biome[][])layerBiomes;
+		net.minecraft.util.math.BlockPos blockPos = (net.minecraft.util.math.BlockPos)pos;
+		int section = blockPos.getY() >> 4;
+		if(blockPos.getY() == 0)
+		{
+			// Vanilla asks for the biome at y = 0 for a whole column (rain and snow on the client).
+			int cameraSection = com.pg85.otg.forge.layers.LayerHooks.getClientColumnBiomeSection((net.minecraft.world.chunk.Chunk)chunk);
+			if(cameraSection >= 0)
+			{
+				section = cameraSection;
+			}
+		}
+		if(section < 0)
+		{
+			section = 0;
+		}
+		else if(section >= biomesBySection.length)
+		{
+			section = biomesBySection.length - 1;
+		}
+		Biome[] biomes = biomesBySection[section];
+		return biomes == null ? null : biomes[(blockPos.getZ() & 15) << 4 | (blockPos.getX() & 15)];
+	}
+
+	// Called at the start of Chunk.setBlockState, see OTGClassTransformer. True if the block is in a
+	// frozen or not yet generated dimension layer, which can't change; setBlockState then returns null.
+	public static boolean isLayerFrozen(Object chunk, Object pos)
+	{
+		return com.pg85.otg.forge.layers.LayerHooks.isLayerFrozen(chunk, pos);
+	}
+
+	// Called at the start of Chunk.getPrecipitationHeight, see OTGClassTransformer. Null to go on with vanilla's.
+	public static Object getLayerPrecipitationHeight(Object chunk, Object pos)
+	{
+		return com.pg85.otg.forge.layers.LayerHooks.getPrecipitationHeight(chunk, pos);
+	}
+
+	// Called at the start of Chunk.read (client), see OTGClassTransformer.
+	public static void onLayerChunkRead(Object chunk)
+	{
+		com.pg85.otg.forge.layers.LayerHooks.onChunkRead(chunk);
+	}
+
+	// Called at the start of World.isRainingAt, see OTGClassTransformer. 1 or 0 for stacked worlds, -1 to go on with vanilla's.
+	public static int layerRainingAt(Object world, Object pos)
+	{
+		return com.pg85.otg.forge.layers.LayerHooks.isRainingAt(world, pos);
+	}
+
+	// Called by SPacketChunkData instead of Chunk.getBlockStorageArray, see OTGClassTransformer.
+	public static Object getPacketSections(Object chunk)
+	{
+		return com.pg85.otg.forge.layers.LayerHooks.getPacketSections(chunk);
+	}
+
+	// Called by WorldServer.tick instead of WorldEntitySpawner.findChunksForSpawning, see OTGClassTransformer.
+	public static int findChunksForSpawning(Object spawner, Object world, boolean hostile, boolean peaceful, boolean animals)
+	{
+		return com.pg85.otg.forge.layers.LayerHooks.findChunksForSpawning(spawner, world, hostile, peaceful, animals);
+	}
+
+	// Called by the WorldServer constructor instead of DimensionManager.setWorld, see OTGClassTransformer.
+	public static void setWorldFromConstructor(int id, WorldServer world, net.minecraft.server.MinecraftServer server)
+	{
+		if(world instanceof com.pg85.otg.forge.layers.LayerProxyWorld)
+		{
+			// A dimension layer's hidden world, not a dimension of the server.
+			return;
+		}
+		DimensionManager.setWorld(id, world, server);
+	}
+
+	// Called at the start of GameRegistry.generateWorld, see OTGClassTransformer. Returns true if the
+	// world is a layered world, in which case mod world generators have been run for each layer.
+	public static boolean generateLayeredModWorld(int chunkX, int chunkZ, Object world, Object chunkGenerator, Object chunkProvider)
+	{
+		return com.pg85.otg.forge.layers.LayerManager.generateModFeatures(chunkX, chunkZ, (net.minecraft.world.World)world);
+	}
 }

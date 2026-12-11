@@ -95,14 +95,24 @@ public class LayerBiomeInBiome extends Layer
                     alreadySpawned = false;
                     if (isle.inOcean)
                     {
-                        nwCheck = childInts[(xi + 0 + (zi) * xSize0)] & LandBit;
-                        neCheck = childInts[(xi + 2 + (zi) * xSize0)] & LandBit;
-                        swCheck = childInts[(xi + 0 + (zi + 2) * xSize0)] & LandBit;
-                        seCheck = childInts[(xi + 2 + (zi + 2) * xSize0)] & LandBit;
-
-                        if (((selection & LandBit) == 0) && (nwCheck == 0) && (neCheck == 0) && (swCheck == 0) && (seCheck == 0) && nextInt(isle.chance) == 0)
+                        // All 8 neighbours must be ocean. Only the diagonal ones used to be checked,
+                        // so an ocean isle could be placed right against the mainland.
+                        boolean surroundedByOcean = true;
+                        for (int dz = 0; dz <= 2 && surroundedByOcean; dz++)
                         {
-                            selection = (selection & IceBit) | (selection & RiverBits) | LandBit | isle.biomeId | IslandBit | BiomeBitsAreSetBit;
+                            for (int dx = 0; dx <= 2; dx++)
+                            {
+                                if ((childInts[(xi + dx + (zi + dz) * xSize0)] & LandBit) != 0)
+                                {
+                                    surroundedByOcean = false;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (surroundedByOcean && nextInt(isle.chance) == 0)
+                        {
+                            selection = (selection & IceBit) | (selection & RiverBits) | LandBit | isle.biomeId | IslandBit | OceanIsleBit | BiomeBitsAreSetBit;
                             alreadySpawned = true;
                         }
                     }
@@ -122,7 +132,7 @@ public class LayerBiomeInBiome extends Layer
                     		nextInt(isle.chance) == 0
                 		)
                         {
-                            selection = (selection & LandBit) | (selection & IceBit) | (selection & RiverBits) | isle.biomeId | IslandBit | BiomeBitsAreSetBit;
+                            selection = (selection & LandBit) | (selection & IceBit) | (selection & RiverBits) | (selection & OceanIsleBit) | isle.biomeId | IslandBit | BiomeBitsAreSetBit;
                         }
                     }
                 }

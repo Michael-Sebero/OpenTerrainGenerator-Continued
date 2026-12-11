@@ -45,6 +45,9 @@ public class PacketDispatcher
 		PacketDispatcher.registerMessage(CreateDeleteDimensionPacket.Handler.class, CreateDeleteDimensionPacket.class, Side.SERVER);
 		PacketDispatcher.registerMessage(UpdateDimensionSettingsPacket.Handler.class, UpdateDimensionSettingsPacket.class, Side.SERVER);
 		PacketDispatcher.registerMessage(TeleportPlayerPacket.Handler.class, TeleportPlayerPacket.class, Side.SERVER);
+		PacketDispatcher.registerMessage(com.pg85.otg.forge.layers.LayerLayoutMessage.Handler.class, com.pg85.otg.forge.layers.LayerLayoutMessage.class, Side.CLIENT);
+		PacketDispatcher.registerMessage(com.pg85.otg.forge.layers.LayerBiomesMessage.Handler.class, com.pg85.otg.forge.layers.LayerBiomesMessage.class, Side.CLIENT);
+		PacketDispatcher.registerMessage(com.pg85.otg.forge.layers.LayerWeatherMessage.Handler.class, com.pg85.otg.forge.layers.LayerWeatherMessage.class, Side.CLIENT);
 	}
 	
 	private static final void registerMessage(Class handlerClass, Class messageClass, Side side)

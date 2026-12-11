@@ -8,6 +8,7 @@ import com.pg85.otg.common.WorldSession;
 import com.pg85.otg.configuration.biome.BiomeConfig;
 import com.pg85.otg.configuration.biome.settings.ReplacedBlocksMatrix.ReplacedBlocksInstruction;
 import com.pg85.otg.configuration.dimensions.DimensionConfig;
+import com.michaelsebero.extendedbuildheight.api.BuildHeight;
 import com.pg85.otg.configuration.standard.PluginStandardValues;
 import com.pg85.otg.configuration.world.WorldConfig;
 import com.pg85.otg.customobjects.SpawnableObject;
@@ -135,6 +136,9 @@ public class ForgeWorld implements LocalWorld
     private LocalBiome[][] cachedBiomes;
     private boolean cacheIsValid;
 
+    /** Height of a layer world's source range, or -1 for a normal world. */
+    private int layerHeight = -1;
+
     public ForgeWorld(String _name)
     {
 		OTG.log(LogMarker.INFO, "Creating world \"" + _name + "\"");
@@ -148,11 +152,47 @@ public class ForgeWorld implements LocalWorld
      */
     public void provideWorldInstance(WorldServer world)
     {
-        ServerConfigProvider configs = (ServerConfigProvider) this.settings;
         DimensionConfig dimConfig = OTG.getDimensionsConfig().getDimensionConfig(WorldHelper.getName(world));        
 
         this.world = world;
         OTGDimensionManager.ApplyGameRulesToWorld(world, dimConfig);
+        initWorldGenerators(world);
+    }
+
+    /**
+     * Makes this the OTG world of a dimension layer (see the layers package):
+     * it generates in the given hidden layer world, which moves its blocks into
+     * the layer's place in the real world. Call after the configs were given,
+     * with {@link #provideConfigs(ServerConfigProvider)} or {@link #provideLayerConfigs(ForgeWorld)}.
+     * @param layerWorld The layer's hidden world.
+     * @param height     Height of the layer's source range, at least 256.
+     */
+    public void provideLayerWorldInstance(WorldServer layerWorld, int height)
+    {
+        this.layerHeight = height;
+        this.world = layerWorld;
+        initWorldGenerators(layerWorld);
+    }
+
+    /**
+     * Shares the configs and biomes of another world, for a layer made of a
+     * world's own preset. No biomes are registered twice.
+     */
+    public void provideLayerConfigs(ForgeWorld source)
+    {
+        this.settings = source.settings;
+        this.biomeNames = source.biomeNames;
+    }
+
+    /** True for the OTG world of a dimension layer, which has no dimension of its own. */
+    public boolean isLayerWorld()
+    {
+        return this.layerHeight > 0;
+    }
+
+    private void initWorldGenerators(WorldServer world)
+    {
+        ServerConfigProvider configs = (ServerConfigProvider) this.settings;
         this.seed = world.getWorldInfo().getSeed();
         world.setSeaLevel(configs.getWorldConfig().waterLevelMax);
 
@@ -192,6 +232,13 @@ public class ForgeWorld implements LocalWorld
         this.groundBush = new WorldGenShrub(jungleLog, jungleLeaves);
 
         this.generator = new OTGChunkGenerator(this);
+
+        if (getHeightCap() > getWorldHeight())
+        {
+            OTG.log(LogMarker.WARN, "World " + this.name + " has WorldHeightCapBits " + this.settings.getWorldConfig().worldHeightCapBits
+                    + " (terrain up to y=" + getHeightCap() + "), but its build height is " + getWorldHeight()
+                    + ". Terrain above that is cut off. Raise buildHeight in config/extendedbuildheight.cfg or lower WorldHeightCapBits.");
+        }
 
         this.worldSession = new ForgeWorldSession(this);
         this.structureCache = new CustomStructureCache(this);
@@ -264,6 +311,17 @@ public class ForgeWorld implements LocalWorld
         return this.settings.getWorldConfig().worldHeightScale;
     }
 
+    @Override
+    public int getWorldHeight()
+    {
+        // Extended Build Height's limit, which unlike world.getHeight() is not lowered to 256 during population.
+        if (this.layerHeight > 0)
+        {
+            return this.layerHeight;
+        }
+        return this.world == null ? PluginStandardValues.VANILLA_WORLD_HEIGHT : BuildHeight.getBuildHeight(this.world);
+    }
+
     public OTGChunkGenerator getChunkGenerator()
     {
         return this.generator;
@@ -316,6 +374,11 @@ public class ForgeWorld implements LocalWorld
         // so we have to save it ourselves for dimensions.
         // Use the dimensionconfig
 		DimensionConfig dimConfig = OTG.getDimensionsConfig().getDimensionConfig(this.getName());
+		if(dimConfig == null)
+		{
+			// Layer worlds have no dimension config and no spawn of their own.
+			return;
+		}
 		if(!dimConfig.Settings.SpawnPointSet)
 		{
 			BlockPos spawnPos = this.getSpawnPoint();
@@ -395,6 +458,23 @@ public class ForgeWorld implements LocalWorld
 		return null;
 	}
 	
+    /**
+     * The biome at a block of a loaded chunk, or null. Unlike
+     * getBiomeFromChunk(x, z) this takes the height into account, which
+     * matters in stacked worlds: each dimension layer has its own biomes.
+     */
+	public Biome getBiomeFromChunk(int blockX, int blockY, int blockZ)
+	{
+		World world = this.getWorld();
+		BlockPos pos = new BlockPos(blockX, blockY, blockZ);
+		if(world == null || !world.isBlockLoaded(pos))
+		{
+			return null;
+		}
+		Chunk chunk = world.getChunk(pos);
+		return chunk == null || chunk instanceof EmptyChunk ? null : chunk.getBiome(pos, world.getBiomeProvider());
+	}
+
     @Override
     public LocalBiome getCalculatedBiome(int x, int z)
     {
@@ -539,7 +619,7 @@ public class ForgeWorld implements LocalWorld
     @Override
     public int getLightLevel(int x, int y, int z, ChunkCoordinate chunkBeingPopulated)
     {   	
-    	if(y < PluginStandardValues.WORLD_DEPTH || y >= PluginStandardValues.WORLD_HEIGHT)
+    	if(y < PluginStandardValues.WORLD_DEPTH || y >= getWorldHeight())
     	{
     		return -1;
     	}
@@ -631,7 +711,7 @@ public class ForgeWorld implements LocalWorld
         // Fix for incorrect light map
         // TODO: Fix this properly?
         boolean incorrectHeightMap = false;
-        while (heightMapy < getHeightCap() && chunk.getBlockState(internalX, heightMapy, internalZ).getMaterial().blocksLight())
+        while (heightMapy < getWorldHeight() && chunk.getBlockState(internalX, heightMapy, internalZ).getMaterial().blocksLight())
         {
         	heightMapy++;
             incorrectHeightMap = true;
@@ -738,7 +818,7 @@ public class ForgeWorld implements LocalWorld
         // Fix for incorrect light map
         // TODO: Fix this properly?
         boolean incorrectHeightMap = false;
-        while (heightMapy < getHeightCap() && chunk.getBlockState(internalX, heightMapy, internalZ).getMaterial().blocksLight())
+        while (heightMapy < getWorldHeight() && chunk.getBlockState(internalX, heightMapy, internalZ).getMaterial().blocksLight())
         {
         	heightMapy++;
             incorrectHeightMap = true;
@@ -755,7 +835,7 @@ public class ForgeWorld implements LocalWorld
     @Override
     public LocalMaterialData getMaterial(int x, int y, int z, ChunkCoordinate chunkBeingPopulated)
     {
-        if (y >= PluginStandardValues.WORLD_HEIGHT || y < PluginStandardValues.WORLD_DEPTH)
+        if (y >= getWorldHeight() || y < PluginStandardValues.WORLD_DEPTH)
         {
         	return null;
         }
@@ -813,7 +893,7 @@ public class ForgeWorld implements LocalWorld
     @Override
     public void setBlock(int x, int y, int z, LocalMaterialData material, NamedBinaryTag metaDataTag, ChunkCoordinate chunkBeingPopulated, BiomeConfig biomeConfig, boolean replaceBlocks)
     {
-    	if(y < PluginStandardValues.WORLD_DEPTH || y >= PluginStandardValues.WORLD_HEIGHT)
+    	if(y < PluginStandardValues.WORLD_DEPTH || y >= getWorldHeight())
     	{
     		return;
     	}
@@ -857,7 +937,7 @@ public class ForgeWorld implements LocalWorld
     @Override
     public boolean placeDungeon(Random rand, int x, int y, int z)
     {
-    	if(y < PluginStandardValues.WORLD_DEPTH || y >= PluginStandardValues.WORLD_HEIGHT)
+    	if(y < PluginStandardValues.WORLD_DEPTH || y >= getWorldHeight())
     	{
     		return false;
     	}
@@ -874,7 +954,7 @@ public class ForgeWorld implements LocalWorld
     @Override
     public boolean placeTree(TreeType type, Random rand, int x, int y, int z)
     {
-    	if(y < PluginStandardValues.WORLD_DEPTH || y >= PluginStandardValues.WORLD_HEIGHT)
+    	if(y < PluginStandardValues.WORLD_DEPTH || y >= getWorldHeight())
     	{
     		return false;
     	}
@@ -1288,7 +1368,7 @@ public class ForgeWorld implements LocalWorld
                     }
                     if (replaceArray != null && replaceArray.length > 0)
                     {
-                    	minHeight = PluginStandardValues.WORLD_HEIGHT;
+                    	minHeight = getWorldHeight();
                     	maxHeight = PluginStandardValues.WORLD_DEPTH;
                         for(ReplacedBlocksInstruction instruction : replaceArray)
                         {
@@ -1398,7 +1478,7 @@ public class ForgeWorld implements LocalWorld
             }
             return;
         }
-        if (entityData.y < 0 || entityData.y >= 256) {
+        if (entityData.y < 0 || entityData.y >= getWorldHeight()) {
             if(OTG.getPluginConfig().spawnLog)
             {
                 OTG.log(LogMarker.ERROR, "Failed to spawn mob "+entityData.name +", spawn position out of bounds");
@@ -1548,8 +1628,8 @@ public class ForgeWorld implements LocalWorld
 		if(!isOTGPlusLoaded)
 		{
 			isOTGPlusLoaded = true;
-			DimensionConfig dimConfig = OTG.getDimensionsConfig().getDimensionConfig(this.getName());
-			if(dimConfig != null && dimConfig.Settings.IsOTGPlus)		
+			DimensionConfig dimConfig = this.isLayerWorld() ? null : OTG.getDimensionsConfig().getDimensionConfig(this.getName());
+			if(dimConfig != null ? dimConfig.Settings.IsOTGPlus : this.settings.getWorldConfig().isOTGPlus)
 			{
 				isOTGPlus = true;
 			}

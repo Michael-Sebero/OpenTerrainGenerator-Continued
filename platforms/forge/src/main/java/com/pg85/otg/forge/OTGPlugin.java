@@ -43,7 +43,9 @@ import net.minecraftforge.fml.common.network.FMLEventChannel;
 import net.minecraftforge.fml.common.network.NetworkRegistry;
 import net.minecraftforge.fml.relauncher.Side;
 
-@Mod(modid = "openterraingenerator")
+// Extended Build Height raises the build limit to up to 512 blocks; OTG generates terrain and objects into that space.
+// Embeddium Legacy, needed on the client only, renders that space: vanilla's renderer stops at y=256.
+@Mod(modid = "openterraingenerator", dependencies = "required-after:extendedbuildheight@[0.1.0,);required-client:embeddiumlegacy@[0.1.0,)")
 public class OTGPlugin
 {	
 	@SidedProxy(clientSide="com.pg85.otg.forge.network.client.ClientProxy", serverSide="com.pg85.otg.forge.network.server.ServerProxy")
@@ -82,7 +84,16 @@ public class OTGPlugin
             FMLEventChannel eventDrivenChannel = NetworkRegistry.INSTANCE.newEventDrivenChannel(PluginStandardValues.ChannelName);
             eventDrivenChannel.register(networkHandler);
             MinecraftForge.EVENT_BUS.register(networkHandler);
+
+            // Biomes, sky and fog of stacked dimension layers on the client.
+            MinecraftForge.EVENT_BUS.register(new com.pg85.otg.forge.layers.client.ClientLayers());
+
+            // Biome fog color and distance.
+            MinecraftForge.EVENT_BUS.register(new ClientFogHandler());
         }
+
+        // Stacked dimension layers: per-layer biomes, layouts, portals, saving.
+        MinecraftForge.EVENT_BUS.register(new com.pg85.otg.forge.layers.LayerEvents());
 
         // Register packets
         PacketDispatcher.registerPackets();
@@ -112,9 +123,6 @@ public class OTGPlugin
         // Register client tick handler for handling particles.
         MinecraftForge.EVENT_BUS.register(new ClientTickHandler());
         
-        // Register fog event handler for biome-specific fog color
-        MinecraftForge.EVENT_BUS.register(new ClientFogHandler());
-
         // Register fog event handler for biome-specific fog color
         MinecraftForge.EVENT_BUS.register(new ChunkListener());
         

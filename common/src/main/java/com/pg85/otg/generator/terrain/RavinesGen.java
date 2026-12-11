@@ -41,7 +41,7 @@ public class RavinesGen extends TerrainGenBase
         float f3 = 1.0F;
         for (int j = 0; ; j++)
         {
-            if (j >= worldSettings.worldHeightCap)
+            if (j >= this.world.getTerrainLimit())
             {
                 break;
             }
@@ -142,9 +142,9 @@ public class RavinesGen extends TerrainGenBase
             {
                 maxDepth = 1;
             }
-            if (minDepth > worldSettings.worldHeightCap - 8)
+            if (minDepth > this.world.getTerrainLimit() - 8)
             {
-                minDepth = worldSettings.worldHeightCap - 8;
+                minDepth = this.world.getTerrainLimit() - 8;
             }
 
             if (i2 < 0)
@@ -167,7 +167,7 @@ public class RavinesGen extends TerrainGenBase
                         {
                             continue;
                         }
-                        if (localY < worldSettings.worldHeightCap)
+                        if (localY < this.world.getTerrainLimit())
                         {
                             materialAtPosition = generatingChunkBuffer.getBlock(localX, localY, localZ);
                             if (

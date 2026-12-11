@@ -117,7 +117,7 @@ public class SurfacePatchGen extends Resource
     	// Make sure we stay within population bounds, anything outside won't be spawned (unless it's in an existing chunk).
     	
         int y = world.getHighestBlockAboveYAt(x, z, chunkBeingPopulated) - 1;
-        if (y < minAltitude || y > maxAltitude)
+        if (y < minAltitude || y > PluginStandardValues.surfaceMaxHeight(maxAltitude, world.getWorldHeight()))
             return;
         
         parseMaterials(world, material, sourceBlocks);

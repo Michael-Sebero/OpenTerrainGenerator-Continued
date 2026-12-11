@@ -17,7 +17,7 @@ public class BlockCheck extends BO3Check
     public boolean preventsSpawn(LocalWorld world, int x, int y, int z, ChunkCoordinate chunkBeingPopulated)
     {
         toCheck.parseForWorld(world);
-        return y > PluginStandardValues.WORLD_DEPTH && y < PluginStandardValues.WORLD_HEIGHT && !toCheck.contains(world.getMaterial(x, y, z, chunkBeingPopulated));
+        return y > PluginStandardValues.WORLD_DEPTH && y < world.getWorldHeight() && !toCheck.contains(world.getMaterial(x, y, z, chunkBeingPopulated));
     }
 
     @Override

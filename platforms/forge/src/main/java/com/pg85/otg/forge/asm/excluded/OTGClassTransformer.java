@@ -49,6 +49,11 @@ public class OTGClassTransformer implements IClassTransformer
 		"net.minecraft.entity.item.EntityXPOrb", // Gravity
 		"net.minecraftforge.common.DimensionManager", // Dimensions
 		"net.minecraft.server.management.PlayerList", // Worldborder per dimension
+		"net.minecraft.world.chunk.Chunk", // Dimension layers: per-layer biomes
+		"net.minecraft.world.WorldServer", // Dimension layers: hidden layer worlds
+		"net.minecraftforge.fml.common.registry.GameRegistry", // Dimension layers: mod world generators per layer
+		"net.minecraft.world.World", // Dimension layers: rain per layer
+		"net.minecraft.network.play.server.SPacketChunkData", // Dimension layers: frozen layers aren't sent
 		//"net.minecraft.entity.Entity", // Log obf name for debugging
 		//"net.minecraft.util.math.BlockPos$PooledMutableBlockPos", // Log obf name for debugging		
 		//"net.minecraft.world.border.WorldBorder", // Log obf name for debugging
@@ -56,6 +61,10 @@ public class OTGClassTransformer implements IClassTransformer
 		//"net.minecraft.entity.player.EntityPlayerMP" // Log obf name for debugging
 	};
 	
+	// Index of the first class patched for dimension layers. These are patched by transformForLayers.
+	private static final int FIRST_LAYER_CLASS = 15;
+	private static final String HOOKS = "com/pg85/otg/forge/asm/OTGHooks";
+
 	String entityObfuscatedClassName = "vg";
 	String pooledMutableBlockPosObfuscatedClassName = "et$b";	
 	String worldBorderObfuscatedClassName = "axn";
@@ -67,12 +76,20 @@ public class OTGClassTransformer implements IClassTransformer
 	{
 		if(name != null && transformedName != null)
 		{
+			if(transformedName.equals("net.minecraft.client.Minecraft"))
+			{
+				return transformMinecraftFramerate(classBeingTransformed);
+			}
 			//System.out.println("Transforming: " + name + " : " + transformedName);			
 			boolean isObfuscated = !name.equals(transformedName);
 			for(int i = 0; i < ClassesBeingTransformed.length; i++)
 			{
 				if(ClassesBeingTransformed[i].equals(transformedName))
 				{
+					if(i >= FIRST_LAYER_CLASS)
+					{
+						return transformForLayers(i, classBeingTransformed, transformedName);
+					}
 					return transform(i, classBeingTransformed, isObfuscated, transformedName);
 				}
 			}
@@ -1222,5 +1239,448 @@ public class OTGClassTransformer implements IClassTransformer
 				}
 			}
 		}
+	}
+
+	// Dimension layers
+
+	/**
+	 * Patches a class for stacked dimension layers. Frames are kept expanded and
+	 * written as they are, so no class has to be loaded to compute them. If a
+	 * class can't be patched, it is left as it was and the reason is printed;
+	 * layered worlds then lose that one feature.
+	 */
+	private byte[] transformForLayers(int index, byte[] classBeingTransformed, String transformedName)
+	{
+		try
+		{
+			ClassNode classNode = new ClassNode();
+			new ClassReader(classBeingTransformed).accept(classNode, ClassReader.EXPAND_FRAMES);
+			boolean patched;
+			switch(index)
+			{
+				case FIRST_LAYER_CLASS:
+					patched = transformChunkForLayers(classNode);
+				break;
+				case FIRST_LAYER_CLASS + 1:
+					patched = transformWorldServerForLayers(classNode);
+				break;
+				case FIRST_LAYER_CLASS + 2:
+					patched = transformGameRegistryForLayers(classNode);
+				break;
+				case FIRST_LAYER_CLASS + 3:
+					patched = transformWorldForLayers(classNode);
+				break;
+				default:
+					patched = transformChunkPacketForLayers(classNode);
+				break;
+			}
+			if(!patched)
+			{
+				System.out.println("OTG-Core: could not patch " + transformedName + " for dimension layers, this version of Minecraft or Forge is not supported.");
+				return classBeingTransformed;
+			}
+			System.out.println("OTG-Core transforming: " + transformedName + " : " + classNode.name);
+			ClassWriter classWriter = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+			classNode.accept(classWriter);
+			return classWriter.toByteArray();
+		}
+		catch(Exception ex)
+		{
+			System.out.println("OTG-Core: failed to patch " + transformedName + " for dimension layers.");
+			ex.printStackTrace();
+		}
+		return classBeingTransformed;
+	}
+
+	// Makes Minecraft.getLimitFramerate pass its result through OTGClientHooks.getLimitFramerate,
+	// so OTG's menus aren't held at 30 frames a second:
+	//   return OTGClientHooks.getLimitFramerate(<vanilla result>);
+	private byte[] transformMinecraftFramerate(byte[] classBeingTransformed)
+	{
+		try
+		{
+			ClassNode classNode = new ClassNode();
+			new ClassReader(classBeingTransformed).accept(classNode, 0);
+			boolean patched = false;
+			for(MethodNode method : classNode.methods)
+			{
+				if(
+					!method.desc.equals("()I") ||
+					!(method.name.equals("getLimitFramerate") || method.name.equals("func_90020_K") || (method.name.equals("k") && classNode.name.equals("bib")))
+				)
+				{
+					continue;
+				}
+				for(AbstractInsnNode insn : method.instructions.toArray())
+				{
+					if(insn.getOpcode() == IRETURN)
+					{
+						method.instructions.insertBefore(insn, new MethodInsnNode(INVOKESTATIC, "com/pg85/otg/forge/asm/OTGClientHooks", "getLimitFramerate", "(I)I", false));
+						patched = true;
+					}
+				}
+				break;
+			}
+			if(!patched)
+			{
+				System.out.println("OTG-Core: could not find Minecraft.getLimitFramerate, OTG's menus keep vanilla's frame rate.");
+				return classBeingTransformed;
+			}
+			System.out.println("OTG-Core transforming: net.minecraft.client.Minecraft : " + classNode.name);
+			ClassWriter classWriter = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+			classNode.accept(classWriter);
+			return classWriter.toByteArray();
+		}
+		catch(Exception ex)
+		{
+			System.out.println("OTG-Core: failed to patch Minecraft.getLimitFramerate.");
+			ex.printStackTrace();
+		}
+		return classBeingTransformed;
+	}
+
+	// Adds IOTGLayeredChunk to Chunk and makes Chunk.getBiome(BlockPos, BiomeProvider) return the
+	// biome of the dimension layer at the given y, if there is one:
+	//   Object biome = OTGHooks.getLayerBiome(this, pos);
+	//   if(biome != null) return (Biome)biome;
+	private boolean transformChunkForLayers(ClassNode classNode)
+	{
+		MethodNode getBiome = null;
+		for(MethodNode method : classNode.methods)
+		{
+			boolean deobfName = method.name.equals("getBiome") || method.name.equals("func_177411_a");
+			if(
+				(deobfName && method.desc.equals("(Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/world/biome/BiomeProvider;)Lnet/minecraft/world/biome/Biome;")) ||
+				(method.name.equals("a") && method.desc.equals("(Let;Lanl;)Lanh;"))
+			)
+			{
+				getBiome = method;
+				break;
+			}
+		}
+		if(getBiome == null)
+		{
+			return false;
+		}
+
+		String owner = classNode.name;
+		String fieldName = "otgLayerBiomes";
+		classNode.interfaces.add("com/pg85/otg/forge/asm/excluded/IOTGLayeredChunk");
+		classNode.fields.add(new org.objectweb.asm.tree.FieldNode(ACC_PUBLIC, fieldName, "Ljava/lang/Object;", null, null));
+
+		MethodNode getter = new MethodNode(ACC_PUBLIC, "otgGetLayerBiomes", "()Ljava/lang/Object;", null, null);
+		getter.instructions.add(new VarInsnNode(ALOAD, 0));
+		getter.instructions.add(new FieldInsnNode(GETFIELD, owner, fieldName, "Ljava/lang/Object;"));
+		getter.instructions.add(new InsnNode(ARETURN));
+		classNode.methods.add(getter);
+
+		MethodNode setter = new MethodNode(ACC_PUBLIC, "otgSetLayerBiomes", "(Ljava/lang/Object;)V", null, null);
+		setter.instructions.add(new VarInsnNode(ALOAD, 0));
+		setter.instructions.add(new VarInsnNode(ALOAD, 1));
+		setter.instructions.add(new FieldInsnNode(PUTFIELD, owner, fieldName, "Ljava/lang/Object;"));
+		setter.instructions.add(new InsnNode(RETURN));
+		classNode.methods.add(setter);
+
+		org.objectweb.asm.Type[] args = org.objectweb.asm.Type.getArgumentTypes(getBiome.desc);
+		String returnType = org.objectweb.asm.Type.getReturnType(getBiome.desc).getInternalName();
+		InsnList toInsert = new InsnList();
+		toInsert.add(new VarInsnNode(ALOAD, 0));
+		toInsert.add(new VarInsnNode(ALOAD, 1));
+		toInsert.add(new MethodInsnNode(INVOKESTATIC, HOOKS, "getLayerBiome", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", false));
+		toInsert.add(new InsnNode(DUP));
+		LabelNode noLayerBiome = new LabelNode();
+		toInsert.add(new JumpInsnNode(IFNULL, noLayerBiome));
+		toInsert.add(new TypeInsnNode(CHECKCAST, returnType));
+		toInsert.add(new InsnNode(ARETURN));
+		toInsert.add(noLayerBiome);
+		toInsert.add(new FrameNode(F_NEW, 3, new Object[] { owner, args[0].getInternalName(), args[1].getInternalName() }, 1, new Object[] { "java/lang/Object" }));
+		toInsert.add(new InsnNode(POP));
+		getBiome.instructions.insert(toInsert);
+
+		String stateField = "otgLayerState";
+		classNode.fields.add(new org.objectweb.asm.tree.FieldNode(ACC_PUBLIC, stateField, "Ljava/lang/Object;", null, null));
+		MethodNode stateGetter = new MethodNode(ACC_PUBLIC, "otgGetLayerState", "()Ljava/lang/Object;", null, null);
+		stateGetter.instructions.add(new VarInsnNode(ALOAD, 0));
+		stateGetter.instructions.add(new FieldInsnNode(GETFIELD, owner, stateField, "Ljava/lang/Object;"));
+		stateGetter.instructions.add(new InsnNode(ARETURN));
+		classNode.methods.add(stateGetter);
+		MethodNode stateSetter = new MethodNode(ACC_PUBLIC, "otgSetLayerState", "(Ljava/lang/Object;)V", null, null);
+		stateSetter.instructions.add(new VarInsnNode(ALOAD, 0));
+		stateSetter.instructions.add(new VarInsnNode(ALOAD, 1));
+		stateSetter.instructions.add(new FieldInsnNode(PUTFIELD, owner, stateField, "Ljava/lang/Object;"));
+		stateSetter.instructions.add(new InsnNode(RETURN));
+		classNode.methods.add(stateSetter);
+
+		for(MethodNode method : classNode.methods)
+		{
+			// Chunk.setBlockState(BlockPos, IBlockState): frozen layers can't be changed.
+			//   if(OTGHooks.isLayerFrozen(this, pos)) return null;
+			if(
+				isMethod(method, "setBlockState", "func_177436_a", "a") &&
+				(method.desc.equals("(Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/state/IBlockState;)Lnet/minecraft/block/state/IBlockState;") || method.desc.equals("(Let;Lawt;)Lawt;"))
+			)
+			{
+				InsnList insert = new InsnList();
+				insert.add(new VarInsnNode(ALOAD, 0));
+				insert.add(new VarInsnNode(ALOAD, 1));
+				insert.add(new MethodInsnNode(INVOKESTATIC, HOOKS, "isLayerFrozen", "(Ljava/lang/Object;Ljava/lang/Object;)Z", false));
+				LabelNode notFrozen = new LabelNode();
+				insert.add(new JumpInsnNode(IFEQ, notFrozen));
+				insert.add(new InsnNode(ACONST_NULL));
+				insert.add(new InsnNode(ARETURN));
+				insert.add(notFrozen);
+				insert.add(new FrameNode(F_NEW, 3, frameLocals(owner, method.desc, false), 0, new Object[0]));
+				insert.add(new InsnNode(NOP));
+				method.instructions.insert(insert);
+			}
+			// Chunk.getPrecipitationHeight(BlockPos): within the layer the camera is in, on the client.
+			//   Object height = OTGHooks.getLayerPrecipitationHeight(this, pos);
+			//   if(height != null) return (BlockPos)height;
+			else if(
+				isMethod(method, "getPrecipitationHeight", "func_177440_h", "f") &&
+				(method.desc.equals("(Lnet/minecraft/util/math/BlockPos;)Lnet/minecraft/util/math/BlockPos;") || method.desc.equals("(Let;)Let;"))
+			)
+			{
+				insertObjectHook(method, owner, "getLayerPrecipitationHeight");
+			}
+			// Chunk.read(PacketBuffer, int, boolean), client only: forget what was worked out from the old blocks.
+			//   OTGHooks.onLayerChunkRead(this);
+			else if(
+				isMethod(method, "read", "func_186033_a", "a") &&
+				(method.desc.equals("(Lnet/minecraft/network/PacketBuffer;IZ)V") || method.desc.equals("(Lgy;IZ)V"))
+			)
+			{
+				InsnList insert = new InsnList();
+				insert.add(new VarInsnNode(ALOAD, 0));
+				insert.add(new MethodInsnNode(INVOKESTATIC, HOOKS, "onLayerChunkRead", "(Ljava/lang/Object;)V", false));
+				method.instructions.insert(insert);
+			}
+		}
+		return true;
+	}
+
+	private static boolean isMethod(MethodNode method, String mcpName, String srgName, String notchName)
+	{
+		return method.name.equals(mcpName) || method.name.equals(srgName) || method.name.equals(notchName);
+	}
+
+	/** The locals at the start of an instance or static method: the owner (if not static) and the arguments. */
+	private static Object[] frameLocals(String owner, String desc, boolean isStatic)
+	{
+		org.objectweb.asm.Type[] args = org.objectweb.asm.Type.getArgumentTypes(desc);
+		ArrayList<Object> locals = new ArrayList<Object>();
+		if(!isStatic)
+		{
+			locals.add(owner);
+		}
+		for(org.objectweb.asm.Type arg : args)
+		{
+			switch(arg.getSort())
+			{
+				case org.objectweb.asm.Type.BOOLEAN:
+				case org.objectweb.asm.Type.BYTE:
+				case org.objectweb.asm.Type.CHAR:
+				case org.objectweb.asm.Type.SHORT:
+				case org.objectweb.asm.Type.INT:
+					locals.add(INTEGER);
+				break;
+				case org.objectweb.asm.Type.FLOAT:
+					locals.add(FLOAT);
+				break;
+				case org.objectweb.asm.Type.LONG:
+					locals.add(LONG);
+				break;
+				case org.objectweb.asm.Type.DOUBLE:
+					locals.add(DOUBLE);
+				break;
+				default:
+					locals.add(arg.getInternalName());
+				break;
+			}
+		}
+		return locals.toArray();
+	}
+
+	/**
+	 * Inserts at the start of a one-argument instance method returning an object:
+	 *   Object result = OTGHooks.hook(this, arg);
+	 *   if(result != null) return (ReturnType)result;
+	 * A NOP after the frame keeps it apart from a frame the method may have at its start.
+	 */
+	private static void insertObjectHook(MethodNode method, String owner, String hook)
+	{
+		String returnType = org.objectweb.asm.Type.getReturnType(method.desc).getInternalName();
+		InsnList insert = new InsnList();
+		insert.add(new VarInsnNode(ALOAD, 0));
+		insert.add(new VarInsnNode(ALOAD, 1));
+		insert.add(new MethodInsnNode(INVOKESTATIC, HOOKS, hook, "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", false));
+		insert.add(new InsnNode(DUP));
+		LabelNode noResult = new LabelNode();
+		insert.add(new JumpInsnNode(IFNULL, noResult));
+		insert.add(new TypeInsnNode(CHECKCAST, returnType));
+		insert.add(new InsnNode(ARETURN));
+		insert.add(noResult);
+		insert.add(new FrameNode(F_NEW, 2, frameLocals(owner, method.desc, false), 1, new Object[] { "java/lang/Object" }));
+		insert.add(new InsnNode(POP));
+		method.instructions.insert(insert);
+	}
+
+	// World.isRainingAt(BlockPos) answers for the layer at the position:
+	//   int raining = OTGHooks.layerRainingAt(this, pos);
+	//   if(raining >= 0) return raining != 0;
+	private boolean transformWorldForLayers(ClassNode classNode)
+	{
+		for(MethodNode method : classNode.methods)
+		{
+			if(
+				isMethod(method, "isRainingAt", "func_175727_C", "B") &&
+				(method.desc.equals("(Lnet/minecraft/util/math/BlockPos;)Z") || method.desc.equals("(Let;)Z"))
+			)
+			{
+				InsnList insert = new InsnList();
+				insert.add(new VarInsnNode(ALOAD, 0));
+				insert.add(new VarInsnNode(ALOAD, 1));
+				insert.add(new MethodInsnNode(INVOKESTATIC, HOOKS, "layerRainingAt", "(Ljava/lang/Object;Ljava/lang/Object;)I", false));
+				insert.add(new InsnNode(DUP));
+				LabelNode notLayered = new LabelNode();
+				insert.add(new JumpInsnNode(IFLT, notLayered));
+				insert.add(new InsnNode(IRETURN));
+				insert.add(notLayered);
+				insert.add(new FrameNode(F_NEW, 2, frameLocals(classNode.name, method.desc, false), 1, new Object[] { INTEGER }));
+				insert.add(new InsnNode(POP));
+				method.instructions.insert(insert);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// SPacketChunkData reads the chunk's sections through OTGHooks.getPacketSections, which leaves
+	// out the sections of frozen dimension layers, so players are only sent the layers that are live.
+	private boolean transformChunkPacketForLayers(ClassNode classNode)
+	{
+		boolean patched = false;
+		for(MethodNode method : classNode.methods)
+		{
+			for(AbstractInsnNode instruction : method.instructions.toArray())
+			{
+				if(instruction.getOpcode() != INVOKEVIRTUAL)
+				{
+					continue;
+				}
+				MethodInsnNode call = (MethodInsnNode)instruction;
+				boolean deobf = call.owner.equals("net/minecraft/world/chunk/Chunk") &&
+					(call.name.equals("getBlockStorageArray") || call.name.equals("func_76587_i")) &&
+					call.desc.equals("()[Lnet/minecraft/world/chunk/storage/ExtendedBlockStorage;");
+				boolean obf = call.owner.equals("axw") && call.name.equals("h") && call.desc.equals("()[Laxx;");
+				if(deobf || obf)
+				{
+					String arrayType = org.objectweb.asm.Type.getReturnType(call.desc).getInternalName();
+					InsnList replacement = new InsnList();
+					replacement.add(new MethodInsnNode(INVOKESTATIC, HOOKS, "getPacketSections", "(Ljava/lang/Object;)Ljava/lang/Object;", false));
+					replacement.add(new TypeInsnNode(CHECKCAST, arrayType));
+					method.instructions.insert(call, replacement);
+					method.instructions.remove(call);
+					patched = true;
+				}
+			}
+		}
+		return patched;
+	}
+
+	// The WorldServer constructor registers the new world with DimensionManager. Layer worlds are
+	// hidden helper worlds that must not be registered (the server would tick and save them as the
+	// dimension they generate), so the call goes through OTGHooks.setWorldFromConstructor.
+	private boolean transformWorldServerForLayers(ClassNode classNode)
+	{
+		boolean patched = false;
+		for(MethodNode method : classNode.methods)
+		{
+			if(!method.name.equals("<init>"))
+			{
+				continue;
+			}
+			for(AbstractInsnNode instruction : method.instructions.toArray())
+			{
+				if(
+					instruction.getOpcode() == INVOKESTATIC &&
+					((MethodInsnNode)instruction).owner.equals("net/minecraftforge/common/DimensionManager") &&
+					((MethodInsnNode)instruction).name.equals("setWorld")
+				)
+				{
+					((MethodInsnNode)instruction).owner = HOOKS;
+					((MethodInsnNode)instruction).name = "setWorldFromConstructor";
+					patched = true;
+				}
+			}
+		}
+		// WorldServer.tick: mobs of stacked worlds are spawned per layer, each with its own mob cap.
+		//   entitySpawner.findChunksForSpawning(this, hostile, peaceful, animals)
+		// becomes
+		//   OTGHooks.findChunksForSpawning(entitySpawner, this, hostile, peaceful, animals)
+		boolean spawningPatched = false;
+		for(MethodNode method : classNode.methods)
+		{
+			for(AbstractInsnNode instruction : method.instructions.toArray())
+			{
+				if(instruction.getOpcode() != INVOKEVIRTUAL)
+				{
+					continue;
+				}
+				MethodInsnNode call = (MethodInsnNode)instruction;
+				boolean deobf = call.owner.equals("net/minecraft/world/WorldEntitySpawner") &&
+					(call.name.equals("findChunksForSpawning") || call.name.equals("func_77192_a")) &&
+					call.desc.equals("(Lnet/minecraft/world/WorldServer;ZZZ)I");
+				boolean obf = call.owner.equals("anb") && call.name.equals("a") && call.desc.equals("(Loo;ZZZ)I");
+				if(deobf || obf)
+				{
+					method.instructions.set(call, new MethodInsnNode(INVOKESTATIC, HOOKS, "findChunksForSpawning", "(Ljava/lang/Object;Ljava/lang/Object;ZZZ)I", false));
+					spawningPatched = true;
+				}
+			}
+		}
+		if(patched && !spawningPatched)
+		{
+			System.out.println("OTG-Core: could not patch mob spawning for dimension layers; layers share the world's mob cap.");
+		}
+		return patched;
+	}
+
+	// Mod world generators (ores and such) run once per layer, in that layer's own world, instead of
+	// once for the whole column:
+	//   if(OTGHooks.generateLayeredModWorld(chunkX, chunkZ, world, chunkGenerator, chunkProvider)) return;
+	private boolean transformGameRegistryForLayers(ClassNode classNode)
+	{
+		for(MethodNode method : classNode.methods)
+		{
+			if(!method.name.equals("generateWorld") || (method.access & ACC_STATIC) == 0)
+			{
+				continue;
+			}
+			org.objectweb.asm.Type[] args = org.objectweb.asm.Type.getArgumentTypes(method.desc);
+			if(
+				args.length != 5 || 
+				args[0].getSort() != org.objectweb.asm.Type.INT || 
+				args[1].getSort() != org.objectweb.asm.Type.INT
+			)
+			{
+				continue;
+			}
+			InsnList toInsert = new InsnList();
+			toInsert.add(new VarInsnNode(ILOAD, 0));
+			toInsert.add(new VarInsnNode(ILOAD, 1));
+			toInsert.add(new VarInsnNode(ALOAD, 2));
+			toInsert.add(new VarInsnNode(ALOAD, 3));
+			toInsert.add(new VarInsnNode(ALOAD, 4));
+			toInsert.add(new MethodInsnNode(INVOKESTATIC, HOOKS, "generateLayeredModWorld", "(IILjava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", false));
+			LabelNode notLayered = new LabelNode();
+			toInsert.add(new JumpInsnNode(IFEQ, notLayered));
+			toInsert.add(new InsnNode(RETURN));
+			toInsert.add(notLayered);
+			toInsert.add(new FrameNode(F_NEW, 5, new Object[] { INTEGER, INTEGER, args[2].getInternalName(), args[3].getInternalName(), args[4].getInternalName() }, 0, new Object[0]));
+			method.instructions.insert(toInsert);
+			return true;
+		}
+		return false;
 	}
 }

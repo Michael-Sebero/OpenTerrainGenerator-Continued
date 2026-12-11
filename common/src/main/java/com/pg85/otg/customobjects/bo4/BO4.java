@@ -472,7 +472,7 @@ public class BO4 implements StructuredCustomObject
 	        			}
 		        	}	        	
 		        	
-		        	if(y + newBlock.y > 0 && y + newBlock.y < 256 && !doReplaceAboveBelowOnly)
+		        	if(y + newBlock.y > 0 && y + newBlock.y < PluginStandardValues.WORLD_HEIGHT && !doReplaceAboveBelowOnly)
 		        	{
 	                    blockToQueueForSpawn = new BO4BlockFunction();
 	                    blockToQueueForSpawn.x = x + newBlock.x;
@@ -672,7 +672,7 @@ public class BO4 implements StructuredCustomObject
 	        			}    				
 		        	}
 	    			
-	    			if(y + block.y > 0 && y + block.y < 256 && !doReplaceAboveBelowOnly)
+	    			if(y + block.y > 0 && y + block.y < PluginStandardValues.WORLD_HEIGHT && !doReplaceAboveBelowOnly)
 	    			{
 	                    blockToQueueForSpawn = new BO4BlockFunction();
 	                    blockToQueueForSpawn.x = x + block.x;

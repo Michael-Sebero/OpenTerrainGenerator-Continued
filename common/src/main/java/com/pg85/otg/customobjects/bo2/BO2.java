@@ -137,7 +137,7 @@ public class BO2 extends CustomObjectConfigFile implements CustomObject
     {    	
         // Basic checks
     	
-        if (y < PluginStandardValues.WORLD_DEPTH || y >= PluginStandardValues.WORLD_HEIGHT)  // Isn't this already done before this method is called?
+        if (y < PluginStandardValues.WORLD_DEPTH || y >= world.getWorldHeight())  // Isn't this already done before this method is called?
         {
             return false;
         }
@@ -213,7 +213,7 @@ public class BO2 extends CustomObjectConfigFile implements CustomObject
         {
             if (
         		y + point.y < PluginStandardValues.WORLD_DEPTH || 
-        		y + point.y >= PluginStandardValues.WORLD_HEIGHT
+        		y + point.y >= world.getWorldHeight()
     		)
             {
                 return false;

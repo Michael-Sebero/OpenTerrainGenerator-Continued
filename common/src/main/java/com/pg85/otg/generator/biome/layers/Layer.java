@@ -108,6 +108,7 @@ public abstract class Layer
     // [ Flags ]
     protected static final int LandBit = (1 << 11);         //>>	12th Bit, 1024          // 256 64
     protected static final int IslandBit = (1 << 12);       //>>	13th Bit, 2048          // 4096 1024
+    protected static final int OceanIsleBit = (1 << 24);    //>>	25th Bit: an isle placed in the ocean (IslandBit is also set)
     protected static final int IceBit = (1 << 13);          //>>	14th Bit, 4096
 
     // [ Biome Group Data ]

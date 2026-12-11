@@ -242,6 +242,12 @@ public class BukkitWorld implements LocalWorld
     {
         return settings.getWorldConfig().worldHeightScale;
     }
+
+    @Override
+    public int getWorldHeight()
+    {
+        return PluginStandardValues.VANILLA_WORLD_HEIGHT;
+    }
     
     // World
 

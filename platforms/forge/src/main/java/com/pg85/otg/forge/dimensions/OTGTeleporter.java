@@ -1,5 +1,6 @@
 package com.pg85.otg.forge.dimensions;
 
+import com.michaelsebero.extendedbuildheight.api.BuildHeight;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 
 import java.lang.reflect.Field;
@@ -308,6 +309,21 @@ public class OTGTeleporter
         net.minecraftforge.fml.common.FMLCommonHandler.instance().firePlayerChangedDimensionEvent(player, i, dimensionIn);
     }
 
+    /**
+     * Whether a player who left a world without a portal climbed above its
+     * DimensionAboveHeight, rather than falling below its DimensionBelowHeight.
+     * This used to check y > 255, which no longer holds with Extended Build
+     * Height, nor when DimensionAboveHeight is lower than 255.
+     */
+    private static boolean isClimbingUp(double entityPosY, ForgeWorld fromWorld, WorldServer fromWorldServer)
+    {
+        if(fromWorld != null && OTG.getDimensionsConfig() != null && OTG.getDimensionsConfig().getDimensionConfig(fromWorld.getName()) != null)
+        {
+            return entityPosY > OTG.getDimensionsConfig().getDimensionConfig(fromWorld.getName()).Settings.DimensionAboveHeight;
+        }
+        return entityPosY >= BuildHeight.getBuildHeight(fromWorldServer) / 2;
+    }
+
 	// TODO: Dont use worldserver getspawnpoint / getheight etc, use ForgeWorld
     private static void transferEntityToWorld(Entity entityIn, int lastDimension, WorldServer oldWorldIn, WorldServer toWorldIn, net.minecraft.world.Teleporter teleporter, boolean createPortal, boolean placeOnHighestBlock)
     {
@@ -374,15 +390,19 @@ public class OTGTeleporter
                 {
                 	placeInPortal((ForgeMaterialData)portalMaterials.get(0), portalBlock, toWorldIn, entityIn, f, teleporter);
                 } else {
-            		if(entityPosY < 0) // Falling down into another dimension
+            		// Not via a portal or a command: the player fell below DimensionBelowHeight or climbed above DimensionAboveHeight.
+            		boolean leftByHeight = !placeOnHighestBlock;
+            		boolean climbingUp = leftByHeight && isClimbingUp(entityPosY, forgeWorld, oldWorldIn);
+            		if(leftByHeight && !climbingUp) // Falling down into another dimension
             		{
             			// TODO: Make this prettier.            			
-            			toWorldIn.setBlockToAir(new BlockPos(d0, 254, d1));
-        				toWorldIn.setBlockToAir(new BlockPos(d0, 255, d1));
-            			entityIn.setLocationAndAngles(d0, 255, d1, entityIn.rotationYaw, entityIn.rotationPitch);
-            			((EntityPlayerMP)entityIn).connection.setPlayerLocation(d0, 254, d1, entityIn.rotationYaw, entityIn.rotationPitch);
+            			int top = BuildHeight.getBuildHeight(toWorldIn) - 1;
+            			toWorldIn.setBlockToAir(new BlockPos(d0, top - 1, d1));
+        				toWorldIn.setBlockToAir(new BlockPos(d0, top, d1));
+            			entityIn.setLocationAndAngles(d0, top, d1, entityIn.rotationYaw, entityIn.rotationPitch);
+            			((EntityPlayerMP)entityIn).connection.setPlayerLocation(d0, top - 1, d1, entityIn.rotationYaw, entityIn.rotationPitch);
             		}
-            		else if(entityPosY > 255) // Climbing up to another dimension
+            		else if(climbingUp) // Climbing up to another dimension
             		{
             			// TODO: Make this prettier.
             			toWorldIn.setBlockState(new BlockPos(d0, 0, d1), Blocks.GRASS.getDefaultState());
@@ -652,7 +672,9 @@ public class OTGTeleporter
     {
         double d0 = -1.0D;
         int j = MathHelper.floor(entityIn.posX);
-        int k = MathHelper.floor(255);
+        // The top of the destination world (255 without Extended Build Height): portals are placed as high as possible.
+        int top = BuildHeight.getBuildHeight(destinationWorld) - 1;
+        int k = top;
         int l = MathHelper.floor(entityIn.posZ);
         int i1 = j;
         int j1 = k;
@@ -670,7 +692,7 @@ public class OTGTeleporter
                 double d2 = (double)l2 + 0.5D - entityIn.posZ;
                 label146:
 
-                for (int j3 = 255 - 1; j3 >= 0; --j3)
+                for (int j3 = top - 1; j3 >= 0; --j3)
                 {
                     if (destinationWorld.isAirBlock(blockpos$mutableblockpos.setPos(j2, j3, l2)))
                     {
@@ -720,7 +742,7 @@ public class OTGTeleporter
                                 }
                             }
 
-                            double d5 = (double)j3 + 0.5D - 255;
+                            double d5 = (double)j3 + 0.5D - top;
                             double d7 = d1 * d1 + d5 * d5 + d2 * d2;
 
                             if (d0 < 0.0D || d7 < d0)
@@ -748,7 +770,7 @@ public class OTGTeleporter
                     double d4 = (double)j6 + 0.5D - entityIn.posZ;
                     label567:
 
-                    for (int i7 = 255 - 1; i7 >= 0; --i7)
+                    for (int i7 = top - 1; i7 >= 0; --i7)
                     {
                         if (destinationWorld.isAirBlock(blockpos$mutableblockpos.setPos(l5, i7, j6)))
                         {
@@ -789,7 +811,7 @@ public class OTGTeleporter
                                     }
                                 }
 
-                                double d6 = (double)i7 + 0.5D - 255;
+                                double d6 = (double)i7 + 0.5D - top;
                                 double d8 = d3 * d3 + d6 * d6 + d4 * d4;
 
                                 if (d0 < 0.0D || d8 < d0)
@@ -821,7 +843,7 @@ public class OTGTeleporter
 
         if (d0 < 0.0D)
         {
-            j1 = MathHelper.clamp(j1, 70, 255 - 10);
+            j1 = MathHelper.clamp(j1, 70, top - 10);
             k2 = j1;
 
             for (int j7 = -1; j7 <= 1; ++j7)

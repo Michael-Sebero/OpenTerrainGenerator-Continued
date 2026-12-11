@@ -49,9 +49,6 @@ public class BiomeConfig extends ConfigFile
     private boolean doResourceInheritance = true;
 
     public String riverBiome;
-    public float riverHeight;
-    public float riverVolatility;
-    public double[] riverHeightMatrix;
 
     public int biomeSize;
     public int biomeSizeWhenIsle;
@@ -77,6 +74,8 @@ public class BiomeConfig extends ConfigFile
     private LocalMaterialData stoneBlock;
     private LocalMaterialData surfaceBlock;
     private LocalMaterialData groundBlock;
+    private LocalMaterialData underWaterSurfaceBlock;
+    private boolean replacesUnderWaterSurface;
     private LocalMaterialData sandStoneBlock;
     private LocalMaterialData redSandStoneBlock;
     public ReplacedBlocksMatrix replacedBlocks;
@@ -91,14 +90,11 @@ public class BiomeConfig extends ConfigFile
     private LocalMaterialData iceBlock;
     private LocalMaterialData cooledLavaBlock;
 
-    public int riverWaterLevel;
-
     private int configWaterLevelMax;
     private int configWaterLevelMin;
     private LocalMaterialData configWaterBlock;
     private LocalMaterialData configIceBlock;
     private LocalMaterialData configCooledLavaBlock;
-    private int configRiverWaterLevel;
 
     public int skyColor;
     public int waterColor;
@@ -248,14 +244,12 @@ public class BiomeConfig extends ConfigFile
             this.waterBlock = worldConfig.waterBlock;
             this.iceBlock = worldConfig.iceBlock;
             this.cooledLavaBlock = worldConfig.cooledLavaBlock;
-            this.riverWaterLevel = worldConfig.waterLevelMax;
         } else {
             this.waterLevelMax = this.configWaterLevelMax;
             this.waterLevelMin = this.configWaterLevelMin;
             this.waterBlock = this.configWaterBlock;
             this.iceBlock = this.configIceBlock;
             this.cooledLavaBlock = this.configCooledLavaBlock;
-            this.riverWaterLevel = this.configRiverWaterLevel;
         }
     }
 
@@ -349,6 +343,7 @@ public class BiomeConfig extends ConfigFile
                 MaterialHelper.toLocalMaterialData(defaultSettings.defaultSurfaceBlock, 0));
         this.groundBlock = settings.getSetting(BiomeStandardValues.GROUND_BLOCK,
                 MaterialHelper.toLocalMaterialData(defaultSettings.defaultGroundBlock, 0));
+        this.underWaterSurfaceBlock = settings.getSetting(BiomeStandardValues.UNDER_WATER_SURFACE_BLOCK, this.groundBlock);
         this.configWaterBlock = settings.getSetting(BiomeStandardValues.WATER_BLOCK);
         this.configIceBlock = settings.getSetting(BiomeStandardValues.ICE_BLOCK);
         this.configCooledLavaBlock = settings.getSetting(BiomeStandardValues.COOLED_LAVA_BLOCK);
@@ -358,6 +353,7 @@ public class BiomeConfig extends ConfigFile
         this.redSandStoneBlock = MaterialHelper.RED_SANDSTONE;
 
         this.replacedBlocks.init(this.useWorldWaterLevel ? worldConfig.cooledLavaBlock : this.configCooledLavaBlock, this.useWorldWaterLevel ? worldConfig.iceBlock : this.configIceBlock, this.useWorldWaterLevel ? worldConfig.waterBlock : this.configWaterBlock, this.stoneBlock, this.groundBlock, this.surfaceBlock, this.worldConfig.getDefaultBedrockBlock(), this.sandStoneBlock, this.redSandStoneBlock);
+        this.replacesUnderWaterSurface = this.replacedBlocks.replacesBlock(this.underWaterSurfaceBlock);
         this.surfaceAndGroundControl = readSurfaceAndGroundControlSettings(settings);
 
         this.useWorldWaterLevel = settings.getSetting(BiomeStandardValues.USE_WORLD_WATER_LEVEL);
@@ -387,10 +383,6 @@ public class BiomeConfig extends ConfigFile
         this.maxAverageHeight = settings.getSetting(BiomeStandardValues.MAX_AVERAGE_HEIGHT);
         this.maxAverageDepth = settings.getSetting(BiomeStandardValues.MAX_AVERAGE_DEPTH);
 
-        this.riverHeight = settings.getSetting(BiomeStandardValues.RIVER_HEIGHT);
-        this.riverVolatility = settings.getSetting(BiomeStandardValues.RIVER_VOLATILITY);
-        this.configRiverWaterLevel = settings.getSetting(BiomeStandardValues.RIVER_WATER_LEVEL);
-
         this.strongholdsEnabled = settings.getSetting(BiomeStandardValues.STRONGHOLDS_ENABLED, defaultSettings.defaultStrongholds);
         this.oceanMonumentsEnabled = settings.getSetting(BiomeStandardValues.OCEAN_MONUMENTS_ENABLED, defaultSettings.defaultOceanMonuments);
         this.woodLandMansionsEnabled = settings.getSetting(BiomeStandardValues.WOODLAND_MANSIONS_ENABLED, defaultSettings.defaultWoodlandMansions);
@@ -408,8 +400,6 @@ public class BiomeConfig extends ConfigFile
         this.inheritSaplingResource = settings.getSetting(BiomeStandardValues.INHERIT_SAPLING_RESOURCE, defaultSettings.inheritSaplingResource);
         this.heightMatrix = new double[this.worldConfig.worldHeightCap / TerrainShapeBase.PIECE_Y_SIZE + 1];
         this.readHeightSettings(settings, this.heightMatrix, BiomeStandardValues.CUSTOM_HEIGHT_CONTROL, defaultSettings.defaultCustomHeightControl);
-        this.riverHeightMatrix = new double[this.worldConfig.worldHeightCap / TerrainShapeBase.PIECE_Y_SIZE + 1];
-        this.readHeightSettings(settings, this.riverHeightMatrix, BiomeStandardValues.RIVER_CUSTOM_HEIGHT_CONTROL, defaultSettings.defaultCustomHeightControl);
     }
 
     private void readHeightSettings(SettingsMap settings, double[] heightMatrix, Setting<double[]> setting, double[] defaultValue)
@@ -642,34 +632,12 @@ public class BiomeConfig extends ConfigFile
             "  CustomHeightControl:0.0,-2500.0,0.0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0",
             "Makes empty layer above bedrock layer. ");
 
-        writer.bigTitle("Rivers",
-            "There are two different river systems - the standard one and the improved one.",
-            "See the ImprovedRivers settting in the WorldConfig. Both modes have different",
-            "river settings, so carefully read the headers to know which settings you can use.",
-            "");
-
-        writer.smallTitle("ImprovedRivers:false",
-            "Only available when ImprovedRivers is set to false in the WorldConfig.");
+        writer.bigTitle("Rivers");
 
         writer.putSetting(BiomeStandardValues.RIVER_BIOME, this.riverBiome,
-            "Sets which biome is used as the river biome.");
-
-        writer.smallTitle("ImprovedRivers:true",
-            "Only available when ImprovedRivers is set to true in the WorldConfig.",
-            "");
-
-        writer.putSetting(BiomeStandardValues.RIVER_HEIGHT, this.riverHeight,
-            "Works the same as BiomeHeight (scroll up), but is used where a river is generated in this biome");
-
-        writer.putSetting(BiomeStandardValues.RIVER_VOLATILITY, this.riverVolatility,
-            "Works the same as BiomeVolatility (scroll up), but is used where a river is generated in this biome");
-
-        writer.putSetting(BiomeStandardValues.RIVER_WATER_LEVEL, this.configRiverWaterLevel,
-            "Works the same as WaterLevelMax (scroll down), but is used where a river is generated in this biome",
-            "Can be used to create elevated rivers");
-
-        writer.putSetting(BiomeStandardValues.RIVER_CUSTOM_HEIGHT_CONTROL, this.riverHeightMatrix,
-            "Works the same as CustomHeightControl (scroll up), but is used where a river is generated in this biome");
+            "The biome to use for rivers flowing through this biome. Leave it empty for no rivers here.",
+            "The river biome's own settings (BiomeHeight, BiomeVolatility, CustomHeightControl,",
+            "WaterLevelMax and so on) shape the river. See RiverRarity and RiverSize in the WorldConfig.");
 
         writer.bigTitle("Blocks");
 
@@ -681,6 +649,12 @@ public class BiomeConfig extends ConfigFile
 
         writer.putSetting(BiomeStandardValues.GROUND_BLOCK, this.groundBlock,
             "Block from stone to surface, like dirt in most biomes.");
+
+        writer.putSetting(BiomeStandardValues.UNDER_WATER_SURFACE_BLOCK, this.underWaterSurfaceBlock,
+            "The top block of the ground under water, such as the floor of oceans, rivers and lakes.",
+            "When missing it is set to GroundBlock, so after changing GroundBlock check this too.",
+            "Use SAND, GRAVEL or CLAY for sandy beaches and sea floors.",
+            "Not used where SurfaceAndGroundControl picks the blocks.");
 
         writer.putSetting(BiomeStandardValues.SURFACE_AND_GROUND_CONTROL, this.surfaceAndGroundControl,
             "Setting for biomes with more complex surface and ground blocks.",
@@ -1298,6 +1272,15 @@ public class BiomeConfig extends ConfigFile
 			return this.stoneBlock.parseWithBiomeAndHeight(localWorld, this, y);
 		}
 		return this.stoneBlock;
+	}
+
+	public LocalMaterialData getUnderWaterSurfaceBlockReplaced(LocalWorld localWorld, int y)
+	{
+		if(this.replacesUnderWaterSurface)
+		{
+			return this.underWaterSurfaceBlock.parseWithBiomeAndHeight(localWorld, this, y);
+		}
+		return this.underWaterSurfaceBlock;
 	}
 
 	public LocalMaterialData getGroundBlockReplaced(LocalWorld localWorld, int y)

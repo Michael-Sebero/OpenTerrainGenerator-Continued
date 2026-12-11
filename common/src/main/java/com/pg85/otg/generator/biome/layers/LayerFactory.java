@@ -8,6 +8,9 @@ import com.pg85.otg.configuration.biome.BiomeGroup;
 import com.pg85.otg.configuration.biome.BiomeGroupManager;
 import com.pg85.otg.configuration.standard.WorldStandardValues;
 import com.pg85.otg.configuration.world.WorldConfig;
+import com.pg85.otg.generator.biome.climate.ClimateBiomeSelector;
+import com.pg85.otg.generator.biome.climate.ClimateMap;
+import com.pg85.otg.generator.biome.climate.OceanTemperatures;
 import com.pg85.otg.logging.LogMarker;
 import com.pg85.otg.network.ConfigProvider;
 import java.util.ArrayList;
@@ -49,7 +52,33 @@ public final class LayerFactory
      */
     public static Layer[] createNormal(LocalWorld world)
     {
-        Layer mainLayer = initMainLayer(world);
+        return createWithMainLayer(world, initMainLayer(world, ClimateMode.NONE));
+    }
+
+    /**
+     * Creates a pair of layers for the Climate biome mode: biomes placed by
+     * temperature and wetness.
+     * @param world World to create layers for.
+     * @return The pair of layers.
+     */
+    public static Layer[] createClimate(LocalWorld world)
+    {
+        return createWithMainLayer(world, initMainLayer(world, ClimateMode.CLIMATE));
+    }
+
+    /**
+     * Creates a pair of layers for the ClimateContinents biome mode:
+     * separate continents, each with its own climate.
+     * @param world World to create layers for.
+     * @return The pair of layers.
+     */
+    public static Layer[] createClimateContinents(LocalWorld world)
+    {
+        return createWithMainLayer(world, initMainLayer(world, ClimateMode.CONTINENTS));
+    }
+
+    private static Layer[] createWithMainLayer(LocalWorld world, Layer mainLayer)
+    {
        
         Layer zoomedLayer = new LayerZoomVoronoi(10L, getDefaultOceanBiomeId(world),  mainLayer);
         zoomedLayer.initWorldGenSeed(world.getSeed());
@@ -65,7 +94,7 @@ public final class LayerFactory
     public static Layer[] createFromImage(LocalWorld world)
     {
         WorldConfig worldConfig = world.getConfigs().getWorldConfig();
-        Layer mainLayer = initMainLayer(world);
+        Layer mainLayer = initMainLayer(world, ClimateMode.NONE);
         if (worldConfig.imageMode == WorldConfig.ImageMode.ContinueNormal)
         {
             mainLayer = new LayerFromImage(1L, getDefaultOceanBiomeId(world), mainLayer, worldConfig, world);
@@ -337,6 +366,12 @@ public final class LayerFactory
             }
         }
 
+        if (worldConfig.isleSeparation > 0)
+        {
+            // One cell (4 blocks) extra: LayerSmooth runs after this and can move a coastline by a cell.
+            mainLayer = new LayerIsleSeparation(1L, defaultOceanId, mainLayer, (worldConfig.isleSeparation + 3) / 4 + 1);
+        }
+
         if (worldConfig.randomRivers)
         {
             mainLayer = new LayerMixWithRiver(1L, mainLayer, RiverLayer, configs, world, defaultOceanId, defaultFrozenOceanId);
@@ -363,7 +398,17 @@ public final class LayerFactory
         return new Layer[] {mainLayer, zoomedLayer};
     }
 
-    private static Layer initMainLayer(LocalWorld world)
+    private enum ClimateMode
+    {
+        /** Biome groups (BiomeMode: Normal, FromImage). */
+        NONE,
+        /** Biomes by climate, land as in Normal. */
+        CLIMATE,
+        /** Biomes by climate, land as continents. */
+        CONTINENTS
+    }
+
+    private static Layer initMainLayer(LocalWorld world, ClimateMode climateMode)
     {
         ConfigProvider configs = world.getConfigs();
         WorldConfig worldConfig = configs.getWorldConfig();
@@ -397,6 +442,22 @@ public final class LayerFactory
         
         BiomeGroupManager groupManager = worldConfig.biomeGroupManager;
 
+        ClimateMap climate = new ClimateMap(world.getSeed(), worldConfig);
+        ClimateBiomeSelector selector = new ClimateBiomeSelector(world, worldConfig);
+        if (climateMode != ClimateMode.NONE && selector.isEmpty())
+        {
+            OTG.log(LogMarker.ERROR, "BiomeMode " + (climateMode == ClimateMode.CONTINENTS ? "ClimateContinents" : "Climate")
+                + " needs biomes in the biome groups, but none were found. Using the Normal biome mode.");
+            climateMode = ClimateMode.NONE;
+        }
+        boolean useClimate = climateMode != ClimateMode.NONE;
+        if (useClimate)
+        {
+            selector.warnAboutIsolatedBiomes();
+        }
+        boolean continents = climateMode == ClimateMode.CONTINENTS;
+        int climateBiomeDepths = useClimate ? Math.min(worldConfig.generationDepth, selector.getMaxBiomeSize()) : 0;
+
         Layer mainLayer = new LayerEmpty(1L, defaultOceanId);
         Layer RiverLayer = new LayerEmpty(1L, defaultOceanId);
 
@@ -418,36 +479,60 @@ public final class LayerFactory
         for (int depth = 0; depth <= worldConfig.generationDepth; depth++)
         {
             mainLayer = new LayerZoom(2001 + depth, defaultOceanId, mainLayer);
+            // Blocks covered by one cell at this depth: 4 at the last depth, doubling for each depth before it.
+            int blocksPerCell = 4 << (worldConfig.generationDepth - depth);
 
             if (worldConfig.randomRivers && riversStarted)
             {
                 RiverLayer = new LayerZoom(2001 + depth, defaultOceanId, RiverLayer);
             }
 
-            if (worldConfig.landSize == depth)
+            if (continents)
             {
-                mainLayer = new LayerLand(1L, defaultOceanId, mainLayer, worldConfig.landRarity);
-                mainLayer = new LayerZoomFuzzy(2000L, defaultOceanId, mainLayer);
+                mainLayer = new LayerContinentLand(1L, defaultOceanId, mainLayer, climate, blocksPerCell);
+            } else {
+                if (worldConfig.landSize == depth)
+                {
+                    mainLayer = new LayerLand(1L, defaultOceanId, mainLayer, worldConfig.landRarity);
+                    mainLayer = new LayerZoomFuzzy(2000L, defaultOceanId, mainLayer);
+                }
+
+                if (depth < (worldConfig.landSize + worldConfig.landFuzzy))
+                {
+                    mainLayer = new LayerLandRandom(depth, defaultOceanId, mainLayer);
+                }
             }
 
-            if (depth < (worldConfig.landSize + worldConfig.landFuzzy))
+            if (useClimate)
             {
-                mainLayer = new LayerLandRandom(depth, defaultOceanId, mainLayer);
-            }
+                // After the depth of the largest BiomeSize this still runs, to give a biome to land
+                // that only appears at finer depths, such as a refined coastline.
+                mainLayer = new LayerClimateBiome(200, defaultOceanId, mainLayer, selector, climate, continents,
+                    depth, depth >= climateBiomeDepths, blocksPerCell, worldConfig.frozenOceanTemperature);
+                // Each pass fixes a quarter of the spots (see LayerClimateTransition), so four passes
+                // cover them all. The last depth gets a second round, since nothing after it can fix
+                // what is left.
+                int passes = depth == worldConfig.generationDepth ? 8 : 4;
+                for (int pass = 0; pass < passes; pass++)
+                {
+                    mainLayer = new LayerClimateTransition(300 + depth, defaultOceanId, mainLayer, selector, climate, continents,
+                        blocksPerCell, pass);
+                }
+            } else {
+                if (!groupManager.isGroupDepthMapEmpty(depth))
+                {
+                    mainLayer = new LayerBiomeGroups(mainLayer, groupManager, depth, worldConfig.freezeAllColdGroupBiomes);
+                }
 
-            if (!groupManager.isGroupDepthMapEmpty(depth))
-            {
-                mainLayer = new LayerBiomeGroups(mainLayer, groupManager, depth, worldConfig.freezeAllColdGroupBiomes);
-            }
+                if (!groupManager.isBiomeDepthMapEmpty(depth))
+                {
+                    mainLayer = new LayerBiome(200, defaultOceanId, mainLayer, groupManager, depth, worldConfig.frozenOceanTemperature);
+                }
 
-            if (!groupManager.isBiomeDepthMapEmpty(depth))
-            {
-                mainLayer = new LayerBiome(200, defaultOceanId, mainLayer, groupManager, depth, worldConfig.frozenOceanTemperature);
-            }
-
-            if (depth == 3)
-            {
-                mainLayer = new LayerIce(depth, defaultOceanId, mainLayer);
+                if (depth == 3)
+                {
+                    mainLayer = new LayerIce(depth, defaultOceanId, mainLayer);
+                }
             }
 
             if (worldConfig.riverRarity == depth)
@@ -551,15 +636,28 @@ public final class LayerFactory
             }
         }
 
+        if (worldConfig.isleSeparation > 0)
+        {
+            // One cell (4 blocks) extra: LayerSmooth runs after this and can move a coastline by a cell.
+            mainLayer = new LayerIsleSeparation(1L, defaultOceanId, mainLayer, (worldConfig.isleSeparation + 3) / 4 + 1);
+        }
+
+        OceanTemperatures oceanTemperatures = OceanTemperatures.create(world, worldConfig, climate, selector,
+            useClimate, continents, defaultOceanId, defaultFrozenOceanId);
         if (worldConfig.randomRivers)
         {
-            mainLayer = new LayerMixWithRiver(1L, mainLayer, RiverLayer, configs, world, defaultOceanId, defaultFrozenOceanId);
+            LayerMixWithRiver mix = new LayerMixWithRiver(1L, mainLayer, RiverLayer, configs, world, defaultOceanId, defaultFrozenOceanId);
+            mix.oceanTemperatures = oceanTemperatures;
+            mainLayer = mix;
         } else {
-            mainLayer = new LayerMix(1L, mainLayer, configs, world, defaultOceanId, defaultFrozenOceanId);
+            LayerMix mix = new LayerMix(1L, mainLayer, configs, world, defaultOceanId, defaultFrozenOceanId);
+            mix.oceanTemperatures = oceanTemperatures;
+            mainLayer = mix;
         }
 
         mainLayer = new LayerSmooth(400L, defaultOceanId, mainLayer);
 
         return mainLayer;
     }
+
 }

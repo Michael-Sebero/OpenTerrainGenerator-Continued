@@ -20,6 +20,8 @@ public class BiomeModeManager
     public final Class<NormalBiomeGenerator> NORMAL = register("Normal", NormalBiomeGenerator.class);
     public final Class<FromImageBiomeGenerator> FROM_IMAGE = register("FromImage", FromImageBiomeGenerator.class);
     public final Class<BeforeGroupsBiomeGenerator> BEFORE_GROUPS = register("BeforeGroups", BeforeGroupsBiomeGenerator.class);
+    public final Class<ClimateBiomeGenerator> CLIMATE = register("Climate", ClimateBiomeGenerator.class);
+    public final Class<ClimateContinentsBiomeGenerator> CLIMATE_CONTINENTS = register("ClimateContinents", ClimateContinentsBiomeGenerator.class);
 
     /**
      * Register a biome register. Should be called before the config files

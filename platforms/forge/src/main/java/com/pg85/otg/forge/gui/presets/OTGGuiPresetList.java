@@ -5,8 +5,6 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map.Entry;
@@ -17,7 +15,6 @@ import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.gui.GuiConfirmOpenLink;
 import net.minecraft.client.gui.GuiErrorScreen;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiYesNo;
@@ -33,6 +30,7 @@ import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.ModContainer;
 
 import org.apache.commons.io.FileUtils;
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 import com.pg85.otg.OTG;
@@ -46,12 +44,9 @@ import com.pg85.otg.configuration.dimensions.DimensionConfig;
 import com.pg85.otg.configuration.dimensions.DimensionConfigGui;
 import com.pg85.otg.configuration.standard.PluginStandardValues;
 import com.pg85.otg.forge.util.IOHelper;
-import com.pg85.otg.logging.LogMarker;
 
 public class OTGGuiPresetList extends GuiScreen implements GuiYesNoCallback
 {
-    private static boolean ShowingOpenLinkDialogue = false;
-    
     GuiScreen previousMenu;
     private OTGGuiSlotPresetList presetsList;
     private OTGGuiScrollingList presetInfo;
@@ -80,12 +75,6 @@ public class OTGGuiPresetList extends GuiScreen implements GuiYesNoCallback
 	private boolean selectingClonePresetName = true;
     public String newPresetName;
 
-    private int wikiBtnLeft;
-    private int wikiBtnTop;
-    private int wikiBtnWidth;
-    private int wikiBtnHeight;
-    private int wikiBtnRight;
-    private int wikiBtnBottom;
     boolean selectingPresetForDimension;
     
     public OTGGuiPresetList(GuiScreen previousMenu)
@@ -95,7 +84,6 @@ public class OTGGuiPresetList extends GuiScreen implements GuiYesNoCallback
     
     public OTGGuiPresetList(GuiScreen previousMenu, boolean selectingPresetForDimension)
     {    
-    	ShowingOpenLinkDialogue = false;
         this.previousMenu = previousMenu;
         this.selectingPresetForDimension = selectingPresetForDimension;
     }
@@ -285,10 +273,10 @@ public class OTGGuiPresetList extends GuiScreen implements GuiYesNoCallback
     	selectingClonePresetName = false;
     	askDeleteSettings = true;    	
 
-        String s1 = "Delete the OpenTerrainGenerator preset for '" + worldName + "'?";
-        String s2 = "";
+        String s1 = "Delete the preset " + worldName + "?";
+        String s2 = "Its files are deleted from the presets folder. Worlds made with it keep working, but this can't be undone.";
         String s3 = "Delete";
-        String s4 = "Cancel";
+        String s4 = "Keep it";
         GuiYesNo guiyesno = new GuiYesNo(p_152129_0_, s1, s2, s3, s4, 0);
         return guiyesno;
     }
@@ -336,11 +324,11 @@ public class OTGGuiPresetList extends GuiScreen implements GuiYesNoCallback
     	} else {
     		this.presetsList.resize();
     	}
-    	GuiButton btnNew = new GuiButton(iNewButton, OTGGuiPresetList.this.leftMargin, this.height - btnBottomMargin, (listWidth - 3) / 2 + 1, 20, "New");
+    	GuiButton btnNew = new GuiButton(iNewButton, OTGGuiPresetList.this.leftMargin, this.height - btnBottomMargin, (listWidth - 3) / 2 + 1, 20, "New...");
     	btnNew.enabled = this.mc.world == null || this.mc.isSingleplayer(); // Don't allow creating/cloning/deleting presets for MP    	
     	this.buttonList.add(btnNew);
     	
-    	GuiButton btnClone = new GuiButton(iCloneButton, OTGGuiPresetList.this.leftMargin + (listWidth - 3) / 2 + 3 + 2, this.height - btnBottomMargin, (listWidth - 3) / 2, 20, "Clone");
+    	GuiButton btnClone = new GuiButton(iCloneButton, OTGGuiPresetList.this.leftMargin + (listWidth - 3) / 2 + 3 + 2, this.height - btnBottomMargin, (listWidth - 3) / 2, 20, "Copy...");
     	btnClone.enabled = this.mc.world == null || this.mc.isSingleplayer(); // Don't allow creating/deleting presets for MP    	
     	this.buttonList.add(btnClone);
     	
@@ -352,9 +340,9 @@ public class OTGGuiPresetList extends GuiScreen implements GuiYesNoCallback
         int btnWidth = OTGGuiPresetList.this.width - OTGGuiPresetList.this.listWidth - OTGGuiPresetList.this.margin - OTGGuiPresetList.this.rightMargin;
         btnWidth = btnWidth > maxBtnWidth ? maxBtnWidth : btnWidth; 
         
-        btnContinue = new GuiButton(iContinueButton, OTGGuiPresetList.this.listWidth + margin, this.height - btnBottomMargin, btnWidth, 20, "Continue");
+        btnContinue = new GuiButton(iContinueButton, OTGGuiPresetList.this.listWidth + margin, this.height - btnBottomMargin, btnWidth, 20, this.selectingPresetForDimension ? "Use this preset" : "Next");
         this.buttonList.add(btnContinue);
-        this.buttonList.add(new GuiButton(iCancelButton, OTGGuiPresetList.this.listWidth + margin, this.height - (btnBottomMargin - 24), btnWidth, 20, "Cancel"));
+        this.buttonList.add(new GuiButton(iCancelButton, OTGGuiPresetList.this.listWidth + margin, this.height - (btnBottomMargin - 24), btnWidth, 20, this.selectingPresetForDimension ? "Cancel" : "Back"));
 
         updateCache();
     }
@@ -371,17 +359,8 @@ public class OTGGuiPresetList extends GuiScreen implements GuiYesNoCallback
         	this.presetInfo.drawScreen(mouseX, mouseY, partialTicks, this.zLevel);
         }
 
-        this.drawCenteredString(this.fontRenderer, "Select a preset", this.width / 2, 16, 0xFFFFFF);
+        this.drawCenteredString(this.fontRenderer, this.selectingPresetForDimension ? "Choose a preset for the dimension" : "Choose a preset for your world", this.width / 2, 16, 0xFFFFFF);
 
-        this.wikiBtnWidth = this.fontRenderer.getStringWidth("Wiki");
-        this.wikiBtnHeight = 6; // TODO: Measure string height        
-        this.wikiBtnLeft = this.width - (this.rightMargin + this.fontRenderer.getStringWidth("Wiki")) - 2;
-        this.wikiBtnRight = this.wikiBtnLeft + this.wikiBtnWidth;
-        this.wikiBtnTop = 16;
-        this.wikiBtnBottom = this.wikiBtnTop + this.wikiBtnHeight;
-        
-        this.drawString(this.fontRenderer, TextFormatting.UNDERLINE + "Wiki", wikiBtnLeft, wikiBtnTop, 0x5555FF);
-        
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
     
@@ -447,9 +426,9 @@ public class OTGGuiPresetList extends GuiScreen implements GuiYesNoCallback
 	                	selectingNewPresetName = false;
 	                	selectingClonePresetName = true;
 	    				this.mc.displayGuiScreen(new OTGGuiEnterWorldName(this, selectedPreset.getFirst()));
-	                    return;
                 	}
-                }                
+                    return;
+                }
                 case iDeleteButton:
                 {
                 	if(this.selectedPreset != null)
@@ -535,39 +514,14 @@ public class OTGGuiPresetList extends GuiScreen implements GuiYesNoCallback
 	        		askDeleteSettings = false;
 	        		selectingNewPresetName = false;
 	        		selectingClonePresetName = false;
-	        		ShowingOpenLinkDialogue = false;
-	        		        		
 	        		return;
 				}
 			}
 		}
-		
-		if(ShowingOpenLinkDialogue && ok)
-		{
-	        try {
-				this.openWebLink(new URI("http://openterraingen.wikia.com/wiki/In-game_tools_and_console_commands"));
-			} catch (URISyntaxException e) {
-				// TODO Auto-generated catch block
-				e.printStackTrace();
-			}
-	        Minecraft.getMinecraft().displayGuiScreen(this);
-	        
-			askDeleteSettings = false;
-			selectingNewPresetName = false;
-			selectingClonePresetName = false;
-			ShowingOpenLinkDialogue = false;
-			 
-			return;
-		}
-		if(ShowingOpenLinkDialogue && !ok)
-		{
-			Minecraft.getMinecraft().displayGuiScreen(this);
-		}
-				
+
 		askDeleteSettings = false;
 		selectingNewPresetName = false;
 		selectingClonePresetName = false;
-		ShowingOpenLinkDialogue = false;
 		
 		super.confirmClicked(ok, worldId);
     }
@@ -589,36 +543,30 @@ public class OTGGuiPresetList extends GuiScreen implements GuiYesNoCallback
         this.presetsList.handleMouseInput(mouseX, mouseY);
     }
     
-    protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException
+    /**
+     * Up and Down move through the presets, Enter continues, Escape goes back.
+     */
+    @Override
+    protected void keyTyped(char typedChar, int keyCode) throws IOException
     {
-    	if(wikiLinkClicked(mouseX, mouseY))
+    	switch(keyCode)
     	{
-	    	ShowingOpenLinkDialogue = true;
-			GuiConfirmOpenLink gui = new GuiConfirmOpenLink(this, "http://openterraingen.wikia.com/wiki/In-game_tools_and_console_commands", 0, true);
-			gui.disableSecurityWarning();
-			mc.displayGuiScreen(gui);
-			return;
-    	}   
-    	super.mouseClicked(mouseX, mouseY, mouseButton);
+    		case Keyboard.KEY_ESCAPE:
+    			this.actionPerformed((GuiButton)this.buttonList.stream().filter(b -> b.id == iCancelButton).findFirst().get());
+    			return;
+    		case Keyboard.KEY_RETURN:
+    		case Keyboard.KEY_NUMPADENTER:
+    			this.actionPerformed(this.btnContinue);
+    			return;
+    		case Keyboard.KEY_UP:
+    		case Keyboard.KEY_DOWN:
+    			int index = this.selected + (keyCode == Keyboard.KEY_DOWN ? 1 : -1);
+    			if(index >= 0 && index < this.presetsList.getSize())
+    			{
+    				this.presetsList.selectedIndex = index;
+    				this.selectPresetIndex(index);
+    			}
+    			return;
+    	}
     }
-
-    private void openWebLink(URI url)
-    {
-        try
-        {
-            Class<?> oclass = Class.forName("java.awt.Desktop");
-            Object object = oclass.getMethod("getDesktop").invoke((Object)null);
-            oclass.getMethod("browse", URI.class).invoke(object, url);
-        }
-        catch (Throwable throwable1)
-        {
-            Throwable throwable = throwable1.getCause();
-            OTG.log(LogMarker.ERROR, "Couldn't open link: {}", (Object)(throwable == null ? "<UNKNOWN>" : throwable.getMessage()));
-        }
-    }  
-    
-    private boolean wikiLinkClicked(int mouseX, int mouseY)
-    {
-    	return mouseX >= this.wikiBtnLeft && mouseX <= this.wikiBtnRight && mouseY >= this.wikiBtnTop && mouseY <= this.wikiBtnBottom;
-	}
 }

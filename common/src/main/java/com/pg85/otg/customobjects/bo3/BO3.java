@@ -240,6 +240,10 @@ public class BO3 implements StructuredCustomObject
         {
         	baseY = minY == maxY ? minY : RandomHelper.numberInRange(random, minY, maxY);
         }
+        else
+        {
+        	maxY = PluginStandardValues.surfaceMaxHeight(maxY, world.getWorldHeight());
+        }
         if (this.settings.spawnHeight == SpawnHeightEnum.highestBlock)
         {
         	baseY = world.getHighestBlockAboveYAt(x, z, chunkBeingPopulated);
@@ -257,7 +261,7 @@ public class BO3 implements StructuredCustomObject
     // Used for trees, customobjects and customstructures during population.
     public boolean trySpawnAt(CustomStructure structure, LocalWorld world, Random random, Rotation rotation, int x, int y, int z, int minY, int maxY, int baseY, ChunkCoordinate chunkBeingPopulated, boolean replaceBlocks)
     {
-        if (y < PluginStandardValues.WORLD_DEPTH || y >= PluginStandardValues.WORLD_HEIGHT) // Isn't this already done before this method is called?
+        if (y < PluginStandardValues.WORLD_DEPTH || y >= world.getWorldHeight()) // Isn't this already done before this method is called?
         {
             return false;
         }
@@ -288,7 +292,7 @@ public class BO3 implements StructuredCustomObject
         ChunkCoordinate chunkCoord;
         for (BO3BlockFunction block : blocks)
         {
-            if (y + block.y < PluginStandardValues.WORLD_DEPTH || y + block.y >= PluginStandardValues.WORLD_HEIGHT)
+            if (y + block.y < PluginStandardValues.WORLD_DEPTH || y + block.y >= world.getWorldHeight())
             {
                 return false;
             }

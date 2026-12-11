@@ -1,5 +1,6 @@
 package com.pg85.otg.forge.events.server;
 
+import com.michaelsebero.extendedbuildheight.api.BuildHeight;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -846,9 +847,10 @@ public class ServerTickHandler
                     if(destinationWorld == playerWorld.getWorld())
                     {
                         BlockPos pos = player.getPosition();
-                        player.world.setBlockToAir(new BlockPos(pos.getX(), 254, pos.getZ()));
-                        player.world.setBlockToAir(new BlockPos(pos.getX(), 255, pos.getZ()));
-                        player.setPositionAndUpdate(pos.getX(), 254, pos.getZ());
+                        int top = BuildHeight.getBuildHeight(player.world) - 1;
+                        player.world.setBlockToAir(new BlockPos(pos.getX(), top - 1, pos.getZ()));
+                        player.world.setBlockToAir(new BlockPos(pos.getX(), top, pos.getZ()));
+                        player.setPositionAndUpdate(pos.getX(), top - 1, pos.getZ());
                     }
                     else
                     {

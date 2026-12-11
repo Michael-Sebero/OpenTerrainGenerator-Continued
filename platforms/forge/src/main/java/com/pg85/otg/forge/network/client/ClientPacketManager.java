@@ -238,11 +238,9 @@ public class ClientPacketManager
 			if(Minecraft.getMinecraft().currentScreen instanceof OTGGuiDimensionList)
 			{
 				int previouslySelectedIndex = ((OTGGuiDimensionList)Minecraft.getMinecraft().currentScreen).selectedDimensionIndex;
-				boolean isMainMenu = ((OTGGuiDimensionList)Minecraft.getMinecraft().currentScreen).dimensionSettingsList.mainMenu;
-				boolean isGameRulesMenu = ((OTGGuiDimensionList)Minecraft.getMinecraft().currentScreen).dimensionSettingsList.gameRulesMenu;
-				boolean isAdvancedSettingsMenu = ((OTGGuiDimensionList)Minecraft.getMinecraft().currentScreen).dimensionSettingsList.advancedSettingsMenu;
-				float lastScrollPos = ((OTGGuiDimensionList)Minecraft.getMinecraft().currentScreen).dimensionSettingsList.getAmountScrolledFloat();
-				Minecraft.getMinecraft().displayGuiScreen(new OTGGuiDimensionList(previouslySelectedIndex, isMainMenu, isGameRulesMenu, isAdvancedSettingsMenu, lastScrollPos));
+				String page = ((OTGGuiDimensionList)Minecraft.getMinecraft().currentScreen).getPageName();
+				float lastScrollPos = ((OTGGuiDimensionList)Minecraft.getMinecraft().currentScreen).getScroll();
+				Minecraft.getMinecraft().displayGuiScreen(new OTGGuiDimensionList(previouslySelectedIndex, page, lastScrollPos));
 			} else {
 				Minecraft.getMinecraft().displayGuiScreen(new OTGGuiDimensionList(null));
 			}

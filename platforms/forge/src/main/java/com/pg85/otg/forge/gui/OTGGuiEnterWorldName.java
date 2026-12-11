@@ -86,7 +86,7 @@ public class OTGGuiEnterWorldName extends GuiScreen
             }
         }
                 
-        if(bIsIllegal || bExists || worldName.trim() == "")
+        if(bIsIllegal || bExists || worldName.trim().isEmpty())
         {
         	btnOk.enabled = false;
         } else {	        	
@@ -97,17 +97,27 @@ public class OTGGuiEnterWorldName extends GuiScreen
     public void drawScreen(int p_73863_1_, int p_73863_2_, float p_73863_3_)
     {
         this.drawDefaultBackground();
-        this.drawCenteredString(this.fontRenderer, I18n.format("Name your new world", new Object[0]), this.width / 2, 20, 16777215);
-        this.drawString(this.fontRenderer, I18n.format("selectWorld.enterName", new Object[0]), this.width / 2 - 100, 47, 10526880);
+        boolean namingWorld = sender instanceof OTGGuiDimensionList;
+        this.drawCenteredString(this.fontRenderer, namingWorld ? "Name your new world" : "Name the new preset", this.width / 2, 20, 16777215);
+        this.drawString(this.fontRenderer, namingWorld ? I18n.format("selectWorld.enterName") : "Preset name", this.width / 2 - 100, 47, 10526880);
         this.newWorldNameTextField.drawTextBox();
         
-        if(bIsIllegal)
+        String problem = null;
+        if(this.worldName.trim().isEmpty())
         {
-        	this.drawString(this.fontRenderer, "Illegal world name", this.width / 2 + 110, 67, 0xB20000);
+        	problem = "Type a name.";
+        }
+        else if(bIsIllegal)
+        {
+        	problem = "Use only letters, numbers, spaces, -, _ and brackets, and not \"overworld\".";
         }
         else if(bExists)
         {
-        	this.drawString(this.fontRenderer, I18n.format("Already exists", new Object[0]), this.width / 2 + 110, 67, 0xB20000);
+        	problem = (namingWorld ? "A world" : "A preset") + " with this name already exists.";
+        }
+        if(problem != null)
+        {
+        	this.drawCenteredString(this.fontRenderer, problem, this.width / 2, 115, 0xFF5555);
         }
         
         super.drawScreen(p_73863_1_, p_73863_2_, p_73863_3_);
@@ -128,12 +138,21 @@ public class OTGGuiEnterWorldName extends GuiScreen
         		((OTGGuiPresetList)sender).newPresetName = this.worldName;
         	}
         	sender.confirmClicked(button == btnOk, 0);
-        	this.mc.displayGuiScreen(sender);
+        	// Creating the world leaves this screen; only go back if it didn't.
+        	if(this.mc.currentScreen == this)
+        	{
+        		this.mc.displayGuiScreen(sender);
+        	}
         }
     }
 
     protected void keyTyped(char p_73869_1_, int p_73869_2_)
     {
+        if (p_73869_2_ == 1) // Escape
+        {
+        	this.actionPerformed((GuiButton)this.buttonList.get(1));
+        	return;
+        }
         this.newWorldNameTextField.textboxKeyTyped(p_73869_1_, p_73869_2_);
         ((GuiButton)this.buttonList.get(0)).enabled = this.newWorldNameTextField.getText().trim().length() > 0;
 
@@ -167,7 +186,7 @@ public class OTGGuiEnterWorldName extends GuiScreen
             }
         }
         
-        if(bIsIllegal || bExists || this.worldName.trim() == "")
+        if(bIsIllegal || bExists || this.worldName.trim().isEmpty())
         {
         	btnOk.enabled = false;
         } else {	        	

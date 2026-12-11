@@ -69,8 +69,6 @@ public class OTGGuiSlotDimensionList extends OTGGuiScrollingList
     @Override
     protected void elementClicked(int index, boolean doubleClick)
     {
-    	// Make sure all settings are applied
-    	this.parent.dimensionSettingsList.mouseClicked(0, 0, 0);
         this.parent.selectDimensionIndex(index);
     }
     
@@ -116,6 +114,6 @@ public class OTGGuiSlotDimensionList extends OTGGuiScrollingList
 	            isLoaded = idx == 0 || (forgeWorld != null && forgeWorld.isLoadedOnServer); // ForgeWorld can be null after sending a create world packet from the client
         	}
         }
-        font.drawString(font.trimStringToWidth(name + (isBeingCreatedOnServer ? TextFormatting.GRAY + " (creating)" + TextFormatting.RESET : (this.parent.mc.world != null ? (isLoaded ? TextFormatting.GREEN + " (loaded)" + TextFormatting.RESET : isNewDim ?  TextFormatting.GOLD + " (new)" + TextFormatting.RESET : TextFormatting.DARK_GREEN + " (unloaded)" + TextFormatting.RESET) : "")), listWidth - 10), this.left + 3 , top +  2, 0xFFFFFF);
+        font.drawString(font.trimStringToWidth(name + (isBeingCreatedOnServer ? TextFormatting.GRAY + " (creating)" + TextFormatting.RESET : (this.parent.mc.world != null ? (isLoaded ? TextFormatting.GREEN + " (loaded)" + TextFormatting.RESET : isNewDim ?  TextFormatting.GOLD + " (new)" + TextFormatting.RESET : TextFormatting.DARK_GREEN + " (unloaded)" + TextFormatting.RESET) : "")), listWidth - 10), this.left + 3, top + (this.slotHeight - 8) / 2 - 1, 0xFFFFFF);
     }
 }

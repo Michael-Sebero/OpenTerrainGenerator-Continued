@@ -17,8 +17,6 @@ public class ArraysCache
 
     boolean isFree = true;
 
-    public OutputType outputType = OutputType.FULL;
-
     public ArraysCache()
     {
 
@@ -47,7 +45,6 @@ public class ArraysCache
         }
         extraLargeArraysNext = 0;
         isFree = true;
-        outputType = OutputType.FULL;       
     }
 
     public int[] getArray(int size)

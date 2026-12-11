@@ -56,6 +56,34 @@ public interface LocalWorld
      * @return The vertical scale of the world.
      */
     public int getHeightScale();
+
+    /**
+     * Gets the build height of the world: the lowest y at which blocks can no
+     * longer be placed. 256 in vanilla Minecraft, up to
+     * {@link com.pg85.otg.configuration.standard.PluginStandardValues#WORLD_HEIGHT}
+     * with Extended Build Height.
+     *
+     * @return The exclusive upper build limit of the world.
+     */
+    public int getWorldHeight();
+
+    /**
+     * Gets the height at which base terrain generation stops. A height cap
+     * (WorldHeightCapBits) below 256 is a deliberate ceiling, as in nether-like
+     * presets, and is kept. 256 was the top of a vanilla world, so a cap of 256
+     * or more extends to the world's build height (512 with Extended Build
+     * Height): mountains that used to be flattened at y=256 keep rising, while
+     * terrain below is generated as before, because the height cap still sets
+     * the shape of the terrain.
+     *
+     * @return The exclusive upper limit of base terrain.
+     */
+    public default int getTerrainLimit()
+    {
+        int heightCap = getHeightCap();
+        return heightCap < com.pg85.otg.configuration.standard.PluginStandardValues.VANILLA_WORLD_HEIGHT
+                ? heightCap : Math.max(heightCap, getWorldHeight());
+    }
     
 	
 	// Biomes

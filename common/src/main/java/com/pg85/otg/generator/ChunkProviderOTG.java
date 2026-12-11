@@ -45,11 +45,6 @@ public class ChunkProviderOTG
     private double[] noiseHeightNoise;
     private float[] nearBiomeWeightArray;
 
-    private double riverVol;
-    private double riverHeight;
-    // Always false if improved rivers disabled
-    private boolean riverFound = false;
-
     private final LocalWorld localWorld;
     private double volatilityFactor;
     private double heightFactor;
@@ -60,10 +55,22 @@ public class ChunkProviderOTG
     private final TerrainGenBase canyonGen;
 
     // Water level at lower resolution
-    private final byte[] waterLevelRaw = new byte[25];
+    private final short[] waterLevelRaw = new short[25];
 
     private final int heightScale;
+    // WorldHeightCapBits: sets how fast terrain density falls off with height, which shapes the terrain.
     private final int heightCap;
+    // The height at which terrain is cut off, see LocalWorld.getTerrainLimit().
+    private final int terrainLimit;
+
+    // Terrain shaping, see WorldConfig ("Terrain shaping").
+    private final double continentalScale;
+    private final double continentalBias;
+    private final double baseHeightFraction;
+    private final double biomeHeightWeight;
+    private final double continentalHeightWeight;
+    private final double falloffSteepness;
+    private final double noiseAmplitude;
 
     private final int maxSmoothDiameter;
     private final int maxSmoothRadius;
@@ -77,6 +84,7 @@ public class ChunkProviderOTG
         this.localWorld = world;
         this.heightCap = world.getHeightCap();
         this.heightScale = world.getHeightScale();
+        this.terrainLimit = world.getTerrainLimit();
 
         this.random = new Random(world.getSeed());
 
@@ -91,6 +99,14 @@ public class ChunkProviderOTG
         this.canyonGen = new RavinesGen(configs.getWorldConfig(), this.localWorld);
 
         WorldConfig worldConfig = configs.getWorldConfig();
+
+        this.continentalScale = worldConfig.continentalScale;
+        this.continentalBias = worldConfig.continentalBias;
+        this.baseHeightFraction = worldConfig.baseHeightFraction;
+        this.biomeHeightWeight = worldConfig.biomeHeightWeight;
+        this.continentalHeightWeight = worldConfig.continentalHeightWeight;
+        this.falloffSteepness = worldConfig.falloffSteepness;
+        this.noiseAmplitude = worldConfig.noiseAmplitude;
 
         // Contains 2d array maxSmoothDiameter*maxSmoothDiameter.
         // Maximum weight is in array center.
@@ -145,23 +161,17 @@ public class ChunkProviderOTG
     private boolean generateTerrainA(int x, int z, ChunkBuffer chunkBuffer)
     {
         int[] biomeArray = null;
-        byte[] waterLevel = new byte[CHUNK_SIZE * CHUNK_SIZE];
+        short[] waterLevel = new short[CHUNK_SIZE * CHUNK_SIZE];
     	
         ChunkCoordinate chunkCoord = chunkBuffer.getChunkCoordinate();
         int chunkX = chunkCoord.getChunkX();
         int chunkZ = chunkCoord.getChunkZ();
 
-        int maxYSections = this.heightCap / 8 + 1;
+        int maxYSections = this.terrainLimit / 8 + 1;
         int usedYSections = this.heightScale / 8 + 1;
 
         WorldConfig worldConfig = configProvider.getWorldConfig();
         BiomeGenerator biomeGenerator = this.localWorld.getBiomeGenerator();
-        int[] riverArray = null;
-        if (worldConfig.improvedRivers)
-        {
-            riverArray = biomeGenerator.getBiomesUnZoomed(riverArray, chunkX * 4 - maxSmoothRadius, chunkZ * 4 - maxSmoothRadius, NOISE_MAX_X + maxSmoothDiameter, NOISE_MAX_Z + maxSmoothDiameter, OutputType.ONLY_RIVERS);
-        }
-        
         if (biomeGenerator.canGenerateUnZoomed())
         {
             biomeArray = biomeGenerator.getBiomesUnZoomed(biomeArray, chunkX * 4 - maxSmoothRadius, chunkZ * 4 - maxSmoothRadius, NOISE_MAX_X + maxSmoothDiameter, NOISE_MAX_Z + maxSmoothDiameter, OutputType.DEFAULT_FOR_WORLD);
@@ -169,7 +179,7 @@ public class ChunkProviderOTG
             biomeArray = biomeGenerator.getBiomes(biomeArray, chunkX * CHUNK_SIZE, chunkZ * CHUNK_SIZE, CHUNK_SIZE, CHUNK_SIZE, OutputType.DEFAULT_FOR_WORLD);
         }
 
-        double[] rawTerrain = generateTerrainNoise(chunkX * 4, chunkZ * 4, maxYSections, usedYSections, biomeArray, riverArray);
+        double[] rawTerrain = generateTerrainNoise(chunkX * 4, chunkZ * 4, maxYSections, usedYSections, biomeArray);
        
         // Now that the raw terrain is generated, replace raw biome array (5 x 5) with a higher resolution (16 x 16) one.
         if (biomeGenerator.canGenerateUnZoomed())
@@ -224,10 +234,10 @@ public class ChunkProviderOTG
             {
                 // Water level (fill final array based on smaller, non-smoothed array)
                 //TODO: remove this interpolation and use the raw biome data instead for better results
-                waterLevel_x0z0 = this.waterLevelRaw[noiseX * NOISE_MAX_X + noiseZ] & 0xFF;
-                waterLevel_x0z1 = this.waterLevelRaw[noiseX * NOISE_MAX_X + noiseZ + 1] & 0xFF;
-                waterLevel_x1z0 = this.waterLevelRaw[(noiseX + 1) * NOISE_MAX_X + noiseZ] & 0xFF;
-                waterLevel_x1z1 = this.waterLevelRaw[(noiseX + 1) * NOISE_MAX_X + noiseZ + 1] & 0xFF;
+                waterLevel_x0z0 = this.waterLevelRaw[noiseX * NOISE_MAX_X + noiseZ];
+                waterLevel_x0z1 = this.waterLevelRaw[noiseX * NOISE_MAX_X + noiseZ + 1];
+                waterLevel_x1z0 = this.waterLevelRaw[(noiseX + 1) * NOISE_MAX_X + noiseZ];
+                waterLevel_x1z1 = this.waterLevelRaw[(noiseX + 1) * NOISE_MAX_X + noiseZ + 1];
 
                 // Use bilinear interpolation to smooth out the water table array.
                 for (int pieceX = 0; pieceX < 4; pieceX++)
@@ -241,11 +251,11 @@ public class ChunkProviderOTG
                     {
                         waterLevelForArray = lerp(pieceZ / 8.0, z0, z1);
                         // Fill water level array
-                        waterLevel[(noiseZ * 4 + pieceZ) * 16 + (pieceX + noiseX * 4)] = (byte) waterLevelForArray;
+                        waterLevel[(noiseZ * 4 + pieceZ) * 16 + (pieceX + noiseX * 4)] = (short) waterLevelForArray;
                     }
                 }
 
-                for (int noiseY = 0; noiseY < this.heightCap / 8; noiseY++)
+                for (int noiseY = 0; noiseY < this.terrainLimit / 8; noiseY++)
                 {
                     // Lower 4 corners of the cube
                     x0z0y0 = rawTerrain[(noiseX * NOISE_MAX_Z + noiseZ) * maxYSections + noiseY];
@@ -285,7 +295,7 @@ public class ChunkProviderOTG
                             for (int pieceZ = 0; pieceZ < 4; pieceZ++)
                             {
                                 biomeConfig = toBiomeConfig(biomeArray[(noiseZ * 4 + pieceZ) * 16 + (pieceX + noiseX * 4)]);
-                                waterLevelMax = waterLevel[(noiseZ * 4 + pieceZ) * 16 + (pieceX + noiseX * 4)] & 0xFF;
+                                waterLevelMax = waterLevel[(noiseZ * 4 + pieceZ) * 16 + (pieceX + noiseX * 4)];
 
                                 // Progress along the z axis of the voxel
                                 zLerp = pieceZ / 4.0;
@@ -357,7 +367,7 @@ public class ChunkProviderOTG
      * @return Whether there is a lot of water in this chunk. If yes, no
      *         villages will be placed.
      */
-    private boolean addBiomeBlocksAndCheckWater(ChunkBuffer chunkBuffer, int[] biomeArray, byte[] waterLevel)
+    private boolean addBiomeBlocksAndCheckWater(ChunkBuffer chunkBuffer, int[] biomeArray, short[] waterLevel)
     {
         ChunkCoordinate chunkCoord = chunkBuffer.getChunkCoordinate();
 
@@ -366,7 +376,7 @@ public class ChunkProviderOTG
         final double d1 = 0.03125D;
         this.biomeBlocksNoise = this.biomeBlocksNoiseGen.getRegion(this.biomeBlocksNoise, chunkCoord.getBlockX(), chunkCoord.getBlockZ(), CHUNK_SIZE, CHUNK_SIZE, d1 * 2.0D, d1 * 2.0D, 1.0D);
 
-        GeneratingChunk generatingChunk = new GeneratingChunk(this.random, waterLevel, this.biomeBlocksNoise, this.heightCap);
+        GeneratingChunk generatingChunk = new GeneratingChunk(this.random, waterLevel, this.biomeBlocksNoise, this.terrainLimit);
 
         for (int x = 0; x < CHUNK_SIZE; x++)
         {
@@ -394,7 +404,7 @@ public class ChunkProviderOTG
         return dryBlocksOnSurface > 250;
     }
 
-    private double[] generateTerrainNoise(int xOffset, int zOffset, int maxYSections, int usedYSections, int[] biomeArray, int[] riverArray)
+    private double[] generateTerrainNoise(int xOffset, int zOffset, int maxYSections, int usedYSections, int[] biomeArray)
     {
         double[] rawTerrain = new double[NOISE_MAX_X * maxYSections * NOISE_MAX_Z];
 
@@ -430,7 +440,6 @@ public class ChunkProviderOTG
         double[] data;
         double noiseHeight;
         double[] CHC;
-        double[] riverCHC;
         double output;
         double columnHeight;        
         double vol1;
@@ -467,7 +476,7 @@ public class ChunkProviderOTG
                 }
 
                 // Compute noise height additions, to make the terrain height more varied.
-                noiseHeight = this.noiseHeightNoise[i2D] / 8000.0D;
+                noiseHeight = this.noiseHeightNoise[i2D] / 8000.0D * this.continentalScale + this.continentalBias;
                 if (noiseHeight < 0.0D)
                 {
                 	// If the height addition is negative, normalize it to be positive.
@@ -500,43 +509,28 @@ public class ChunkProviderOTG
                 // Compute biome height and volatility for this column
                 if (!worldConfig.oldTerrainGenerator)
                 {
-                    if (worldConfig.improvedRivers)
-                    {
-                        this.biomeFactorWithRivers(x, z, usedYSections, noiseHeight, biomeArray, riverArray);
-                    } else {
-                        this.biomeFactor(x, z, usedYSections, noiseHeight, biomeArray);
-                    }
+                    this.biomeFactor(x, z, usedYSections, noiseHeight, biomeArray);
                 } else {
                     this.oldBiomeFactor(x, z, i2D, usedYSections, noiseHeight, biomeArray);
             	}
 
                 i2D++;
 
-                // Initialize both CHC for this column
-                CHC = new double[biomeConfig.heightMatrix.length];
-                riverCHC = new double[biomeConfig.riverHeightMatrix.length];
-
                 // If CHC smoothing is enabled, smooth based on the biome at this column's smoothing radius
                 if (worldConfig.customHeightControlSmoothing)
                 {
-                    // This function modifies the arrays directly, no need to set
-                    smoothCHC(CHC, riverCHC, x, z, maxYSections, biomeArray);
+                    CHC = new double[biomeConfig.heightMatrix.length];
+                    // This function modifies the array directly, no need to set
+                    smoothCHC(CHC, x, z, maxYSections, biomeArray);
                 } else {
                     // If smoothing is not enabled, revert to the original CHC data
                     CHC = biomeConfig.heightMatrix;
-                    riverCHC = biomeConfig.riverHeightMatrix;
                 }
 
                 // Compute and store the noise value for each section
                 for (int y = 0; y < maxYSections; y++)
                 {
-                    // If there's a river here, use the river height and volatility instead
-                    if (this.riverFound)
-                    {
-                        columnHeight = (this.riverHeight - y) * 12.0D * 128.0D / this.heightCap / this.riverVol;
-                    } else {
-                        columnHeight = (this.heightFactor - y) * 12.0D * 128.0D / this.heightCap / this.volatilityFactor;
-                    }
+                    columnHeight = (this.heightFactor - y) * this.falloffSteepness * 128.0D / this.heightCap / this.volatilityFactor;
 
                     // Multiply the height value of this column by 4 if it's above 0
                     if (columnHeight > 0.0D)
@@ -545,8 +539,8 @@ public class ChunkProviderOTG
                     }
 
                     // The volatility noises create the "actual" terrain and have a range of (-256, 256) * volatility1/2.
-                    vol1 = this.vol1Noise[i3D] / 512.0D * volatility1;
-                    vol2 = this.vol2Noise[i3D] / 512.0D * volatility2;
+                    vol1 = this.vol1Noise[i3D] / 512.0D * volatility1 * this.noiseAmplitude;
+                    vol2 = this.vol2Noise[i3D] / 512.0D * volatility2 * this.noiseAmplitude;
 
                     // To create a more varied landscape, a 3rd noise is used to interpolate between the two other noises.
                     // Due to the nature of Minecraft's noise functions, most of the time this noise chooses either volatility instead of interpolating.
@@ -577,13 +571,8 @@ public class ChunkProviderOTG
                             output = output * (1.0D - topFalloff) + -10.0D * topFalloff;
                         }
                     }
-                    if (this.riverFound)
-                    {
-                    	output += riverCHC[Math.min(biomeConfig.riverHeightMatrix.length - 1, y)];
-                    } else {
-                    	// CHC directly modifies the terrain noise at a given column, providing for fine access
-                    	output += CHC[Math.min(biomeConfig.heightMatrix.length - 1, y)];
-                    }
+                    // CHC directly modifies the terrain noise at a given column, providing for fine access
+                    output += CHC[Math.min(CHC.length - 1, y)];
 
                     // Store the terrain noise for use in the trilinear interpolation
                     rawTerrain[i3D] = output;
@@ -647,97 +636,16 @@ public class ChunkProviderOTG
         volatilitySum /= biomeWeightSum;
         heightSum /= biomeWeightSum;
 
-        this.waterLevelRaw[x * NOISE_MAX_X + z] = (byte) centerBiomeConfig.waterLevelMax;
+        this.waterLevelRaw[x * NOISE_MAX_X + z] = (short) centerBiomeConfig.waterLevelMax;
 
         volatilitySum = volatilitySum * 0.9F + 0.1F;   // Must be != 0
         heightSum = (heightSum * 4.0F - 1.0F) / 8.0F;  // Silly magic numbers
 
         this.volatilityFactor = volatilitySum;
-        this.heightFactor = ySections * (2.0D + heightSum + noiseHeight * 0.2D) / 4.0D;
+        this.heightFactor = ySections * (this.baseHeightFraction + heightSum * this.biomeHeightWeight + noiseHeight * this.continentalHeightWeight);
     }
 
-    private void biomeFactorWithRivers(int x, int z, int ySections, double noiseHeight, int[] biomeArray, int[] riverArray)
-    {
-        float volatilitySum = 0.0F;
-        float heightSum = 0.0F;
-        float WeightSum = 0.0F;
-
-        float riverVolatilitySum = 0.0F;
-        float riverHeightSum = 0.0F;
-        float riverWeightSum = 0.0F;
-
-        final BiomeConfig biomeConfig = toBiomeConfig(biomeArray[(x + this.maxSmoothRadius + (z + this.maxSmoothRadius) * (NOISE_MAX_X + this.maxSmoothDiameter))]);
-
-        final int lookRadius = biomeConfig.smoothRadius;
-
-        this.riverFound = riverArray[(x + this.maxSmoothRadius + (z + this.maxSmoothRadius) * (NOISE_MAX_X + this.maxSmoothDiameter))] == 1;
-
-        final float riverCenterHeight = this.riverFound ? biomeConfig.riverHeight : biomeConfig.biomeHeight;
-
-        BiomeConfig nextBiomeConfig;
-        float nextBiomeHeight, biomeWeight, nextRiverHeight, riverWeight;
-        boolean isRiver;
-        
-        for (int nextX = -lookRadius; nextX <= lookRadius; nextX++)
-        {
-            for (int nextZ = -lookRadius; nextZ <= lookRadius; nextZ++)
-            {
-                nextBiomeConfig = toBiomeConfig(biomeArray[(x + nextX + this.maxSmoothRadius + (z + nextZ + this.maxSmoothRadius) * (NOISE_MAX_X + this.maxSmoothDiameter))]);
-                nextBiomeHeight = nextBiomeConfig.biomeHeight;
-                biomeWeight = this.nearBiomeWeightArray[(nextX + this.maxSmoothRadius + (nextZ + this.maxSmoothRadius) * this.maxSmoothDiameter)] / (nextBiomeHeight + 2.0F);
-
-                biomeWeight = Math.abs(biomeWeight);
-                volatilitySum += nextBiomeConfig.biomeVolatility * biomeWeight;
-                heightSum += nextBiomeHeight * biomeWeight;
-                WeightSum += biomeWeight;
-
-                // River part
-
-                isRiver = false;
-                if (riverArray[(x + nextX + this.maxSmoothRadius + (z + nextZ + this.maxSmoothRadius) * (NOISE_MAX_X + this.maxSmoothDiameter))] == 1)
-                {
-                    this.riverFound = true;
-                    isRiver = true;
-                }
-
-                nextRiverHeight = (isRiver) ? nextBiomeConfig.riverHeight : nextBiomeHeight;
-                // TODO: Potential divide by zero, not sure what the outcome or the proper solution would be. Uses floats so won't necessarily cause exceptions.
-                riverWeight = this.nearBiomeWeightArray[(nextX + this.maxSmoothRadius + (nextZ + this.maxSmoothRadius) * this.maxSmoothDiameter)] / (nextRiverHeight + 2.0F);
-
-                riverWeight = Math.abs(riverWeight);
-                if (nextRiverHeight > riverCenterHeight)
-                {
-                    nextRiverHeight = riverCenterHeight;
-                }
-                riverVolatilitySum += (isRiver ? nextBiomeConfig.riverVolatility : nextBiomeConfig.biomeVolatility) * riverWeight;
-                riverHeightSum += nextRiverHeight * riverWeight;
-                riverWeightSum += riverWeight;
-            }
-        }
-
-        volatilitySum /= WeightSum;
-        heightSum /= WeightSum;
-
-        riverVolatilitySum /= riverWeightSum;
-        riverHeightSum /= riverWeightSum;
-
-        int waterLevelSum = this.riverFound ? biomeConfig.riverWaterLevel : biomeConfig.waterLevelMax;
-        this.waterLevelRaw[x * NOISE_MAX_X + z] = (byte) waterLevelSum;
-
-        volatilitySum = volatilitySum * 0.9F + 0.1F;   // Must be != 0
-        heightSum = (heightSum * 4.0F - 1.0F) / 8.0F;  // Silly magic numbers
-
-        this.volatilityFactor = volatilitySum;
-        this.heightFactor = ySections * (2.0D + heightSum + noiseHeight * 0.2D) / 4.0D;
-
-        riverVolatilitySum = riverVolatilitySum * 0.9F + 0.1F; // Must be != 0
-        riverHeightSum = (riverHeightSum * 4.0F - 1.0F) / 8.0F;
-
-        this.riverVol = riverVolatilitySum;
-        this.riverHeight = ySections * (2.0D + riverHeightSum + noiseHeight * 0.2D) / 4.0D;
-    }
-
-    private void smoothCHC(double[] chcData, double[] riverData, int x, int z, int maxYSections, int[] biomeArray)
+    private void smoothCHC(double[] chcData, int x, int z, int maxYSections, int[] biomeArray)
     {
         float weightSum = 0.0F;
 
@@ -755,23 +663,21 @@ public class ChunkProviderOTG
                 weightSum += 1;
 
                 // Compute the data for each column
-                for (int y = 0; y < maxYSections; y++)
+                for (int y = 0; y < maxYSections && y < chcData.length; y++)
                 {
                     // Get the biome config at this position
                     nextBiomeConfig = toBiomeConfig(biomeArray[(x + nextX + this.maxSmoothRadius + (z + nextZ + this.maxSmoothRadius) * (NOISE_MAX_X + this.maxSmoothDiameter))]);
 
-                    // Add the custom height for both river and normal CHC
-                    riverData[y] += nextBiomeConfig.riverHeightMatrix[Math.min(nextBiomeConfig.riverHeightMatrix.length - 1, y)];
+                    // Add the custom height
                     chcData[y] += nextBiomeConfig.heightMatrix[Math.min(nextBiomeConfig.heightMatrix.length - 1, y)];
                 }
             }
         }
 
-        // average the custom height for each column for both arrays
+        // average the custom height for each column
         for (int y = 0; y < chcData.length; y++)
         {
             chcData[y] = chcData[y] / weightSum;
-            riverData[y] = riverData[y] / weightSum;
         }
     }
 

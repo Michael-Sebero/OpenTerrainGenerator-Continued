@@ -134,7 +134,7 @@ public class ReplacedBlocksMatrix
     public ReplacedBlocksMatrix(String setting, int maxHeight) throws InvalidConfigException
     {
         this.maxHeight = maxHeight;
-        this.targetsAtHeights = (ReplaceBlockEntry[])new ReplaceBlockEntry[256];
+        this.targetsAtHeights = (ReplaceBlockEntry[])new ReplaceBlockEntry[PluginStandardValues.WORLD_HEIGHT];
         
         // Parse
         if (setting.isEmpty() || setting.equalsIgnoreCase(NO_REPLACE))

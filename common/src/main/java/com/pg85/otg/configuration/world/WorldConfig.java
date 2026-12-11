@@ -56,6 +56,8 @@ public class WorldConfig extends ConfigFile
 
     // Dimensions
     public List<String> dimensions = new ArrayList<String>();
+    /** Stacked dimension layers, bottom to top. Empty for a normal world. */
+    public List<DimensionLayer> dimensionLayers = new ArrayList<DimensionLayer>();
 
     // OTG+
 	public boolean isOTGPlus;
@@ -90,13 +92,42 @@ public class WorldConfig extends ConfigFile
     
 	public String defaultOceanBiome;
 	public String defaultFrozenOceanBiome;
+	public String defaultWarmOceanBiome;
+	public String defaultLukewarmOceanBiome;
+	public String defaultColdOceanBiome;
+
+    // Minimum ocean in blocks between isles placed in the ocean and other land.
+    public int isleSeparation;
+
+    // Climate (BiomeMode: Climate and ClimateContinents)
+    public int climateScale;
+    public double climateTolerance;
+    public double maxTemperatureDifference;
+    public double maxWetnessDifference;
+    public int climateLatitude;
+    public double climateLatitudeInfluence;
+
+    // Continents (BiomeMode: ClimateContinents)
+    public int continentSize;
+    public int continentOceanGap;
+    public int continentLandChance;
+    public double continentCoastRoughness;
+    public double continentClimateVariation;
+
+    // Terrain shaping
+    public double continentalScale;
+    public double continentalBias;
+    public double baseHeightFraction;
+    public double biomeHeightWeight;
+    public double continentalHeightWeight;
+    public double falloffSteepness;
+    public double noiseAmplitude;
 
     // Rivers
 
     public int riverRarity;
     public int riverSize;
     public boolean riversEnabled;
-    public boolean improvedRivers;
     public boolean randomRivers;
 
     // Biome image
@@ -593,6 +624,15 @@ public class WorldConfig extends ConfigFile
         this.worldHeightScale = 1 << this.worldHeightScaleBits;
         this.waterLevelMax = worldHeightCap / 2 - 1;
 
+        // Terrain shaping
+        this.continentalScale = reader.getSetting(WorldStandardValues.CONTINENTAL_SCALE);
+        this.continentalBias = reader.getSetting(WorldStandardValues.CONTINENTAL_BIAS);
+        this.baseHeightFraction = reader.getSetting(WorldStandardValues.BASE_HEIGHT_FRACTION);
+        this.biomeHeightWeight = reader.getSetting(WorldStandardValues.BIOME_HEIGHT_WEIGHT);
+        this.continentalHeightWeight = reader.getSetting(WorldStandardValues.CONTINENTAL_HEIGHT_WEIGHT);
+        this.falloffSteepness = reader.getSetting(WorldStandardValues.FALLOFF_STEEPNESS);
+        this.noiseAmplitude = reader.getSetting(WorldStandardValues.NOISE_AMPLITUDE);
+
         // Biome placement
         this.generationDepth = reader.getSetting(WorldStandardValues.GENERATION_DEPTH);
 
@@ -609,6 +649,28 @@ public class WorldConfig extends ConfigFile
         this.freezeAllColdGroupBiomes = reader.getSetting(WorldStandardValues.GROUP_FREEZE_ENABLED);
 
     	this.defaultFrozenOceanBiome = reader.getSetting(WorldStandardValues.DEFAULT_FROZEN_OCEAN_BIOME);
+    	this.defaultWarmOceanBiome = reader.getSetting(WorldStandardValues.DEFAULT_WARM_OCEAN_BIOME);
+    	this.defaultLukewarmOceanBiome = reader.getSetting(WorldStandardValues.DEFAULT_LUKEWARM_OCEAN_BIOME);
+    	this.defaultColdOceanBiome = reader.getSetting(WorldStandardValues.DEFAULT_COLD_OCEAN_BIOME);
+
+        this.isleSeparation = reader.getSetting(WorldStandardValues.ISLE_SEPARATION);
+
+        // Climate
+        this.climateScale = reader.getSetting(WorldStandardValues.CLIMATE_SCALE);
+        this.climateTolerance = reader.getSetting(WorldStandardValues.CLIMATE_TOLERANCE);
+        this.maxTemperatureDifference = reader.getSetting(WorldStandardValues.MAX_TEMPERATURE_DIFFERENCE);
+        this.maxWetnessDifference = reader.getSetting(WorldStandardValues.MAX_WETNESS_DIFFERENCE);
+        this.climateLatitude = reader.getSetting(WorldStandardValues.CLIMATE_LATITUDE);
+        this.climateLatitudeInfluence = reader.getSetting(WorldStandardValues.CLIMATE_LATITUDE_INFLUENCE);
+
+        // Continents
+        this.continentSize = reader.getSetting(WorldStandardValues.CONTINENT_SIZE);
+        this.continentOceanGap = reader.getSetting(WorldStandardValues.CONTINENT_OCEAN_GAP);
+        this.continentLandChance = reader.getSetting(WorldStandardValues.CONTINENT_LAND_CHANCE);
+        this.continentCoastRoughness = reader.getSetting(WorldStandardValues.CONTINENT_COAST_ROUGHNESS);
+        this.continentClimateVariation = reader.getSetting(WorldStandardValues.CONTINENT_CLIMATE_VARIATION);
+        // Continents have to be separated by ocean, so the gap can't take up the whole continent.
+        this.continentOceanGap = Math.min(this.continentOceanGap, this.continentSize / 4);
     	
         // Freeze & Snow Settings
     	this.betterSnowFall = reader.getSetting(WorldStandardValues.BETTER_SNOW_FALL);
@@ -618,7 +680,12 @@ public class WorldConfig extends ConfigFile
         this.riverRarity = reader.getSetting(WorldStandardValues.RIVER_RARITY);
         this.riverSize = reader.getSetting(WorldStandardValues.RIVER_SIZE);
         this.riversEnabled = reader.getSetting(WorldStandardValues.RIVERS_ENABLED);
-        this.improvedRivers = reader.getSetting(WorldStandardValues.IMPROVED_RIVERS);
+        if (reader.getSetting(WorldStandardValues.IMPROVED_RIVERS))
+        {
+            OTG.log(LogMarker.WARN, "World " + this.getName() + " sets ImprovedRivers: true, which is no longer supported."
+                + " Rivers are now always the RiverBiome of each biome, as in OTG 1.16 and later,"
+                + " so the RiverHeight, RiverVolatility, RiverWaterLevel and RiverCustomHeightControl biome settings do nothing.");
+        }
         this.randomRivers = reader.getSetting(WorldStandardValues.RANDOM_RIVERS);
         
 		// Biome Groups
@@ -842,8 +909,68 @@ public class WorldConfig extends ConfigFile
                 {
                     biomeGroupManager.registerGroup((BiomeGroup) res);
                 }
+                else if (res instanceof DimensionLayer)
+                {
+                    this.dimensionLayers.add((DimensionLayer) res);
+                }
             }
         }
+        this.dimensionLayers = validateDimensionLayers(this.dimensionLayers, this.getName());
+    }
+
+    /**
+     * Sorts the dimension layers bottom to top and drops (with an error in
+     * the log) any that overlap a lower one, a second Self layer or a second
+     * spawn layer.
+     */
+    public static List<DimensionLayer> validateDimensionLayers(List<DimensionLayer> layers, String worldName)
+    {
+        if (layers.isEmpty())
+        {
+            return layers;
+        }
+        List<DimensionLayer> sorted = new ArrayList<DimensionLayer>(layers);
+        java.util.Collections.sort(sorted, new java.util.Comparator<DimensionLayer>()
+        {
+            @Override
+            public int compare(DimensionLayer a, DimensionLayer b)
+            {
+                return Integer.compare(a.minY, b.minY);
+            }
+        });
+        List<DimensionLayer> valid = new ArrayList<DimensionLayer>();
+        boolean hasSpawn = false;
+        boolean hasSelf = false;
+        for (DimensionLayer layer : sorted)
+        {
+            DimensionLayer below = valid.isEmpty() ? null : valid.get(valid.size() - 1);
+            String error = null;
+            if (below != null && layer.minY <= below.maxY)
+            {
+                error = "it overlaps " + below;
+            }
+            else if (layer.sourceType == DimensionLayer.SourceType.Self && hasSelf)
+            {
+                error = "only one layer can use Self";
+            }
+            if (error != null)
+            {
+                OTG.log(LogMarker.ERROR, "Ignoring " + layer + " in world " + worldName + ": " + error + ".");
+                continue;
+            }
+            if (layer.spawn)
+            {
+                if (hasSpawn)
+                {
+                    OTG.log(LogMarker.WARN, "More than one dimension layer has the Spawn option; using the lowest one.");
+                    layer.spawn = false;
+                }
+                hasSpawn = true;
+            }
+            hasSelf |= layer.sourceType == DimensionLayer.SourceType.Self;
+            valid.add(layer);
+        }
+        return valid;
     }
 
     private void createDefaultBiomeGroups()
@@ -946,9 +1073,16 @@ public class WorldConfig extends ConfigFile
                 "   Normal - use all features",
                 "   FromImage - get biomes from image file",
                 //"   Default - use default Notch biome generator",
+                "   Climate - places biomes by temperature and wetness, so neighbouring biomes have",
+                "      similar climates (a jungle never borders a tundra). See \"Settings for BiomeMode: Climate\".",
+                "   ClimateContinents - like Climate, but land forms separate continents divided by ocean,",
+                "      each with its own climate (an arctic continent, a tropical one, and so on).",
                 "For old maps two more modes are available:",
                 "   BeforeGroups - Minecraft 1.0 - 1.6.4 biome generator, only supports the biome groups NormalBiomes and IceBiomes");//,
                 //"   OldGenerator - Minecraft Beta 1.7.3 biome generator");
+
+        writeClimateSettings(writer);
+        writeDimensionLayerSettings(writer);
 
         // Custom biomes
         writer.bigTitle("Custom biomes");
@@ -1001,6 +1135,12 @@ public class WorldConfig extends ConfigFile
 
         writer.putSetting(WorldStandardValues.BORDER_BIOMES, this.borderBiomes);
 
+        writer.putSetting(WorldStandardValues.ISLE_SEPARATION, this.isleSeparation,
+                "Minimum width in blocks of the ocean between an isle placed in the ocean (IsleInBiome: the",
+                "DefaultOceanBiome) and other land. Parts of an isle closer than this to the mainland are left",
+                "as ocean, so isles never touch it. Keep it above twice the SmoothRadius (in blocks, 4 per unit)",
+                "of the biomes involved, or blended terrain heights can still raise a bridge. 0 = off.");
+
         writer.putSetting(WorldStandardValues.IMPROVED_BIOME_BORDERS, this.improvedBiomeBorders,
         		"Spawns more precise borders that never spill over into neighbouring biomes. Disabled by default for legacy worlds.");
 
@@ -1045,6 +1185,18 @@ public class WorldConfig extends ConfigFile
 
         writer.putSetting(WorldStandardValues.DEFAULT_FROZEN_OCEAN_BIOME, this.defaultFrozenOceanBiome,
         		"The default frozen ocean biome.");
+
+        writer.smallTitle("Ocean temperatures");
+
+        writer.putSetting(WorldStandardValues.DEFAULT_WARM_OCEAN_BIOME, this.defaultWarmOceanBiome,
+                "Optional ocean biomes for warmer and colder seas. Leave empty to use DefaultOceanBiome.",
+                "When at least one is set, oceans follow a large-scale temperature map: each ocean picks",
+                "the ocean biome whose BiomeTemperature is closest to the local temperature, so warm",
+                "seas sit next to hot land and cold seas next to cold land. Works in every biome mode.",
+                "In the Climate modes frozen oceans also follow the temperature map (OceanFreezingTemperature),",
+                "in the other modes they keep coming from ice areas.");
+        writer.putSetting(WorldStandardValues.DEFAULT_LUKEWARM_OCEAN_BIOME, this.defaultLukewarmOceanBiome);
+        writer.putSetting(WorldStandardValues.DEFAULT_COLD_OCEAN_BIOME, this.defaultColdOceanBiome);
         
         writer.smallTitle("Rivers");
 
@@ -1055,15 +1207,9 @@ public class WorldConfig extends ConfigFile
                 "River size from 0 to GenerationDepth - RiverRarity");
 
         writer.putSetting(WorldStandardValues.RIVERS_ENABLED, this.riversEnabled,
-                "Set this to false to prevent the river generator from doing anything.");
-
-        writer.putSetting(WorldStandardValues.IMPROVED_RIVERS, this.improvedRivers,
-                "When this is set to false, the standard river generator of Minecraft will be used.",
-                "This means that a technical biome, determined by the RiverBiome setting of the biome",
-                "the river is flowing through, will be used to generate the river.",
-                "",
-                "When enabled, the rivers won't use a technical biome in your world anymore, instead",
-                "you can control them using the river settings in the BiomeConfigs.");
+                "Set this to false to prevent the river generator from doing anything.",
+                "Rivers are biomes: where a river flows through a biome, the biome set by that biome's",
+                "RiverBiome setting is used, and its terrain settings shape the river.");
 
         writer.putSetting(WorldStandardValues.RANDOM_RIVERS, this.randomRivers,
                 "When set to true the rivers will no longer follow biome border most of the time.");
@@ -1101,12 +1247,15 @@ public class WorldConfig extends ConfigFile
         writer.putSetting(WorldStandardValues.WORLD_HEIGHT_SCALE_BITS, this.worldHeightScaleBits,
                 "Scales the height of the world. Adding 1 to this doubles the",
                 "height of the terrain, substracting 1 to this halves the height",
-                "of the terrain. Values must be between 5 and 8, inclusive.");
+                "of the terrain. Values must be between 5 and 9, inclusive.");
 
         writer.putSetting(WorldStandardValues.WORLD_HEIGHT_CAP_BITS, this.worldHeightCapBits,
                 "Height cap of the base terrain. Setting this to 7 makes no terrain",
                 "generate above y = 2 ^ 7 = 128. Doesn't affect resources (trees, objects, etc.).",
-                "Values must be between 5 and 8, inclusive. Values may not be lower",
+                "8 or 9 do not cap the terrain: it can rise up to the world's build height",
+                "(512 with Extended Build Height). The value still shapes the terrain: a higher",
+                "value makes it rise more gradually, so 9 gives broader, taller mountains than 8.",
+                "Values must be between 5 and 9, inclusive. Values may not be lower",
                 "than WorldHeightScaleBits.");
 
         writer.putSetting(WorldStandardValues.FRACTURE_HORIZONTAL, this.fractureHorizontal,
@@ -1115,6 +1264,30 @@ public class WorldConfig extends ConfigFile
         writer.putSetting(WorldStandardValues.FRACTURE_VERTICAL, this.fractureVertical,
                 "Can increase (values greater than 0) or decrease (values less than 0) how much the landscape is fractured vertically.",
                 "Positive values will lead to large cliffs/overhangs, floating islands, and/or a cavern world depending on other settings.");
+
+        writer.smallTitle("Terrain shaping",
+                "Fine control over how biome height and the large-scale height noise turn into terrain.",
+                "The defaults generate classic OTG terrain.");
+
+        writer.putSetting(WorldStandardValues.CONTINENTAL_SCALE, this.continentalScale,
+                "Strength of the large-scale height noise that raises and lowers whole regions,",
+                "on top of each biome's MaxAverageHeight and MaxAverageDepth. 0 = none, 1 = default.");
+        writer.putSetting(WorldStandardValues.CONTINENTAL_BIAS, this.continentalBias,
+                "Shifts the large-scale height noise between valleys (negative) and peaks (positive). Default: 0.");
+        writer.putSetting(WorldStandardValues.BASE_HEIGHT_FRACTION, this.baseHeightFraction,
+                "Where the surface sits, as a fraction of WorldHeightScale, before biome height is added.",
+                "0.5 = default. Lower values lower all terrain, higher values raise it.");
+        writer.putSetting(WorldStandardValues.BIOME_HEIGHT_WEIGHT, this.biomeHeightWeight,
+                "How much BiomeHeight moves the surface. 0 = all biomes at the same height,",
+                "0.25 = default, higher = bigger height differences between biomes.");
+        writer.putSetting(WorldStandardValues.CONTINENTAL_HEIGHT_WEIGHT, this.continentalHeightWeight,
+                "How much the large-scale height noise moves the surface. 0.05 = default.");
+        writer.putSetting(WorldStandardValues.FALLOFF_STEEPNESS, this.falloffSteepness,
+                "How sharply terrain goes from solid to air around the surface. 12 = default.",
+                "Higher = flatter, more defined surfaces. Lower = more overhangs and floating terrain.");
+        writer.putSetting(WorldStandardValues.NOISE_AMPLITUDE, this.noiseAmplitude,
+                "Multiplies every biome's Volatility1 and Volatility2. 1 = default,",
+                "higher = rougher terrain, 0 = terrain shaped by height alone.");
 
         // Blocks
         writer.bigTitle("Blocks");
@@ -1396,7 +1569,7 @@ public class WorldConfig extends ConfigFile
         writer.putSetting(WorldStandardValues.DIMENSIONBELOW, this.dimensionBelow,
                 "When a player goes below Y 0, they will be teleported to this dimension. The dimension must be registered either via Dimensions in the worldconfig or via the /otg dim -c <dimname> console command.");
         writer.putSetting(WorldStandardValues.DIMENSIONABOVE, this.dimensionAbove,
-        		"When a player goes above Y 255, they will be teleported to this dimension. The dimension must be registered either via Dimensions in the worldconfig or via the /otg dim -c <dimname> console command.");
+        		"When a player goes above DimensionAboveHeight, they will be teleported to this dimension. The dimension must be registered either via Dimensions in the worldconfig or via the /otg dim -c <dimname> console command.");
         writer.putSetting(WorldStandardValues.DIMENSIONBELOWHEIGHT, this.dimensionBelowHeight,
                 "The Y coordinate (height) for the DimensionBelow setting.");
         writer.putSetting(WorldStandardValues.DIMENSIONABOVEHEIGHT, this.dimensionAboveHeight,
@@ -1581,6 +1754,96 @@ public class WorldConfig extends ConfigFile
         }
     };    
     
+    private void writeDimensionLayerSettings(SettingsMap writer)
+    {
+        writer.bigTitle("Stacked dimension layers",
+                "Stack several dimensions in this one world, one above the other: for example the",
+                "Nether at the bottom, an overworld in the middle and a sky dimension on top. All",
+                "layers are real blocks of the same world, so they can be seen from each other: a",
+                "deep hole can lead into the Nether below, and floating islands hang over the land.",
+                "Needs Extended Build Height (up to 512 blocks). Leave empty for a normal world.",
+                "",
+                "DimensionLayer(Source, MinY, MaxY, SourceY[, Option...])",
+                "  Source   - where the layer's terrain comes from:",
+                "               Self                 - this preset's own terrain",
+                "               Preset:<name>        - another OTG preset, made in the OTG menu or by hand",
+                "               Dimension:<id|name>  - any registered dimension, vanilla or from a mod,",
+                "                                      e.g. Dimension:-1 or Dimension:the_nether",
+                "               WorldType:<name>     - an overworld made by a world type, e.g. WorldType:amplified",
+                "               Solid:<block>        - a solid block, e.g. Solid:minecraft:stone",
+                "               Void                 - empty space",
+                "  MinY     - lowest y of the layer in this world, a multiple of 16.",
+                "  MaxY     - highest y of the layer, one less than a multiple of 16 (15, 127, 255...).",
+                "  SourceY  - y in the source that is placed at MinY. MinY - SourceY must be a multiple",
+                "             of 16. To place the bottom 128 blocks of the Nether at y=0, use 0, 127, 0.",
+                "  Options  - any of:",
+                "               Spawn                - players spawn and respawn in this layer",
+                "               Seed:<number>        - a seed for this layer (default: the world seed)",
+                "               ReplaceBedrock:<block> - replace the source's bedrock, e.g. so the floor of",
+                "                                      the layer above the Nether can be dug through",
+                "               Openings:<spacing>:<min radius>:<max radius> - holes from the surface of this",
+                "                                      layer down into the layer below it, about <spacing>",
+                "                                      chunks apart (e.g. Openings:24:6:14)",
+                "               NoPortals            - don't redirect portals to this layer (see below)",
+                "",
+                "Each layer has its own biomes, sky, fog, mobs, structures and gravity (for presets),",
+                "and mods generate their ores and features in it as they do in its own dimension.",
+                "A portal or command that would take you to a layer's dimension (a Nether portal",
+                "with a Nether layer, for example) takes you to that layer instead, and back.",
+                "Space between layers and above or below all of them is empty.",
+                "",
+                "Example:",
+                "DimensionLayer(Dimension:-1, 0, 127, 0)",
+                "DimensionLayer(Self, 128, 383, 0, Spawn, Openings:32:6:12)",
+                "DimensionLayer(Preset:Skylands, 384, 511, 0)");
+        writer.addConfigFunctions(this.dimensionLayers);
+    }
+
+    private void writeClimateSettings(SettingsMap writer)
+    {
+        writer.bigTitle("Settings for BiomeMode: Climate and ClimateContinents",
+                "Biomes are placed by climate. Every biome in a biome group can spawn; its",
+                "BiomeTemperature and BiomeWetness say where. A temperature map and a wetness map",
+                "cover the world, and each spot gets the biome whose climate fits it best, weighted",
+                "by BiomeRarity. BiomeSize still sets the size of each biome. Group sizes and rarities",
+                "and the ice settings above are not used. IsleBiomes and BorderBiomes work as usual.");
+
+        writer.putSetting(WorldStandardValues.CLIMATE_SCALE, this.climateScale,
+                "Size in blocks of warm/cold and wet/dry regions. Larger values give wider climate zones.");
+        writer.putSetting(WorldStandardValues.CLIMATE_TOLERANCE, this.climateTolerance,
+                "How far a biome's climate may be from the best fit and still be picked, as a fraction",
+                "of the temperature and wetness range of your biomes. 0 = only the best-fitting biome,",
+                "higher = more variety and less strict placement. Default: 0.08");
+        writer.putSetting(WorldStandardValues.MAX_TEMPERATURE_DIFFERENCE, this.maxTemperatureDifference,
+                "The largest BiomeTemperature difference allowed between neighbouring biomes. Where two",
+                "biomes would break this, one is replaced with a biome whose climate fits between them.",
+                "Default: 0.8 (vanilla: Jungle 0.95, Ice Plains 0.0, Desert 2.0).");
+        writer.putSetting(WorldStandardValues.MAX_WETNESS_DIFFERENCE, this.maxWetnessDifference,
+                "The largest BiomeWetness difference allowed between neighbouring biomes. Default: 0.6");
+        writer.putSetting(WorldStandardValues.CLIMATE_LATITUDE, this.climateLatitude,
+                "Distance in blocks from the equator (z = 0) to the poles. 0 = off. When set, it gets",
+                "colder north and south of the equator, and the cycle repeats every 2 x ClimateLatitude blocks.");
+        writer.putSetting(WorldStandardValues.CLIMATE_LATITUDE_INFLUENCE, this.climateLatitudeInfluence,
+                "With ClimateLatitude, how much temperature follows latitude (1) instead of the temperature map (0).");
+
+        writer.smallTitle("Continents (BiomeMode: ClimateContinents)",
+                "Land is generated as separate continents, always divided by ocean. Each continent",
+                "gets its own climate. LandRarity, LandSize and LandFuzzy are not used.");
+
+        writer.putSetting(WorldStandardValues.CONTINENT_SIZE, this.continentSize,
+                "Average distance in blocks between continent centres.");
+        writer.putSetting(WorldStandardValues.CONTINENT_OCEAN_GAP, this.continentOceanGap,
+                "Minimum distance in blocks from a continent's coast to the edge of its area, so the ocean",
+                "between two continents is at least twice this wide. At most ContinentSize / 4.");
+        writer.putSetting(WorldStandardValues.CONTINENT_LAND_CHANCE, this.continentLandChance,
+                "Chance (0-100) that an area holds a continent rather than open ocean.");
+        writer.putSetting(WorldStandardValues.CONTINENT_COAST_ROUGHNESS, this.continentCoastRoughness,
+                "0 = smooth coastlines, 1 = ragged coastlines with bays and peninsulas.");
+        writer.putSetting(WorldStandardValues.CONTINENT_CLIMATE_VARIATION, this.continentClimateVariation,
+                "How much the climate varies inside one continent. 0 = every continent has a single",
+                "climate, 1 = continents span every climate.");
+    }
+
     private void writeCustomBiomes(SettingsMap writer)
     {
         List<String> output = new ArrayList<String>();

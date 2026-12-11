@@ -51,7 +51,6 @@ public class BiomeStandardValues extends Settings
             BIOME_RARITY_WHEN_ISLE = intSetting("BiomeRarityWhenIsle", 100, 0, Integer.MAX_VALUE),
             SMOOTH_RADIUS = intSetting("SmoothRadius", 2, 0, 32),
             CUSTOM_HEIGHT_CONTROL_SMOOTH_RADIUS = intSetting("CustomHeightControlSmoothRadius", 2, 0, 32),
-            RIVER_WATER_LEVEL = intSetting("RiverWaterLevel", 63, PluginStandardValues.WORLD_DEPTH, PluginStandardValues.WORLD_HEIGHT - 1),
             WATER_LEVEL_MAX = WorldStandardValues.WATER_LEVEL_MAX,
             WATER_LEVEL_MIN = WorldStandardValues.WATER_LEVEL_MIN;
 
@@ -84,21 +83,19 @@ public class BiomeStandardValues extends Settings
             STONE_BLOCK = new MaterialSetting("StoneBlock", DefaultMaterial.STONE),
             SURFACE_BLOCK = new MaterialSetting("SurfaceBlock", DefaultMaterial.GRASS),
             GROUND_BLOCK = new MaterialSetting("GroundBlock", DefaultMaterial.DIRT),
+            UNDER_WATER_SURFACE_BLOCK = new MaterialSetting("UnderWaterSurfaceBlock", DefaultMaterial.DIRT),
             COOLED_LAVA_BLOCK = WorldStandardValues.COOLED_LAVA_BLOCK,
             WATER_BLOCK = WorldStandardValues.WATER_BLOCK,
             ICE_BLOCK = WorldStandardValues.ICE_BLOCK;
 
     public static final Setting<double[]>
-            CUSTOM_HEIGHT_CONTROL = new DoubleArraySetting("CustomHeightControl"),
-            RIVER_CUSTOM_HEIGHT_CONTROL = new DoubleArraySetting("RiverCustomHeightControl");
+            CUSTOM_HEIGHT_CONTROL = new DoubleArraySetting("CustomHeightControl");
 
     public static final Setting<Float>
             BIOME_TEMPERATURE = floatSetting("BiomeTemperature", 0.5f, 0, 2),
             BIOME_WETNESS = floatSetting("BiomeWetness", 0.5f, 0, 1),
             BIOME_HEIGHT = floatSetting("BiomeHeight", 0.1f, -10, 10),
             BIOME_VOLATILITY = floatSetting("BiomeVolatility", 0.3f, -1000, 1000),
-            RIVER_HEIGHT = floatSetting("RiverHeight", -1, -10, 10),
-            RIVER_VOLATILITY = floatSetting("RiverVolatility", 0.3f, -1000, 1000),
             FOG_DENSITY = floatSetting("FogDensity", 0.5f, 0f, 1f),
             FOG_TIME_WEIGHT = floatSetting("FogTimeWeight", 0.1f, 0f, 1f),
             FOG_RAIN_WEIGHT = floatSetting("FogRainWeight", 0.25f, 0f, 1f),

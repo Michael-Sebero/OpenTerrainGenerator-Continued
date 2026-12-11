@@ -119,7 +119,7 @@ public class CavesGen extends TerrainGenBase
             m = Math.max(0, m);
             n = Math.min(16, n);
             maxDepth = Math.max(1, maxDepth);
-            minDepth = Math.min(this.worldSettings.worldHeightCap - 8, minDepth);
+            minDepth = Math.min(this.world.getTerrainLimit() - 8, minDepth);
             i3 = Math.max(0, i3);
             i4 = Math.min(16, i4);
 
@@ -132,7 +132,7 @@ public class CavesGen extends TerrainGenBase
                 {
                     for (int local_y = minDepth + 1; local_y >= maxDepth - 1; local_y--)
                     {
-                        if (local_y >= 0 && local_y < this.worldSettings.worldHeightCap)
+                        if (local_y >= 0 && local_y < this.world.getTerrainLimit())
                         {
                             LocalMaterialData material = generatingChunkBuffer.getBlock(local_x, local_y, local_z);
                             if (material.isMaterial(DefaultMaterial.WATER) || material.isMaterial(DefaultMaterial.STATIONARY_WATER))

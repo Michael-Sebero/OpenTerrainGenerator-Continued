@@ -192,6 +192,15 @@ public final class BiomeGroup extends ConfigFunction<WorldConfig>
     }
 
     /**
+     * Gets the names of the biomes in this group.
+     * @return The biome names, in config order.
+     */
+    public java.util.Set<String> getBiomeNames()
+    {
+        return java.util.Collections.unmodifiableSet(this.biomes.keySet());
+    }
+
+    /**
      * Sets the group id to the given value. Don't use this if the group is
      * already registered in a collection.
      * @param groupId The new group id.

@@ -38,7 +38,7 @@ public class BoulderGen extends Resource
     	// Make sure we stay within population bounds, anything outside won't be spawned (unless it's in an existing chunk).
     	
     	int y = world.getHighestBlockAboveYAt(x, z, chunkBeingPopulated);
-        if (y < this.minAltitude || y > this.maxAltitude) {
+        if (y < this.minAltitude || y > PluginStandardValues.surfaceMaxHeight(this.maxAltitude, world.getWorldHeight())) {
             return;
         }
         
