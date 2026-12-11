@@ -23,6 +23,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.biome.Biome;
@@ -231,10 +232,51 @@ public final class LayeredWorld
 		if (changed != 0)
 		{
 			chunk.generateSkylightMap();
+			lightSources(chunk, changed);
 			chunk.markDirty();
 			column.invalidateCaches();
 		}
 		return changed;
+	}
+
+	/**
+	 * Lights the light sources in the given sections of a loaded chunk. Their
+	 * blocks were written straight into new sections with no block light, and
+	 * a chunk's light is only worked out once, when it loads, so without this
+	 * lava, glowstone and torches in them stay dark until something next to
+	 * them changes.
+	 */
+	private void lightSources(Chunk chunk, int sectionMask)
+	{
+		ExtendedBlockStorage[] sections = chunk.getBlockStorageArray();
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		for (int s = 0; s < sections.length; s++)
+		{
+			ExtendedBlockStorage storage = sections[s];
+			if ((sectionMask & 1 << s) == 0 || storage == Chunk.NULL_BLOCK_STORAGE || storage.isEmpty())
+			{
+				continue;
+			}
+			for (int y = 0; y < 16; y++)
+			{
+				for (int z = 0; z < 16; z++)
+				{
+					for (int x = 0; x < 16; x++)
+					{
+						IBlockState state = storage.get(x, y, z);
+						if (state.getBlock() == Blocks.AIR)
+						{
+							continue;
+						}
+						pos.setPos((chunk.x << 4) + x, (s << 4) + y, (chunk.z << 4) + z);
+						if (state.getLightValue(this.real, pos) > 0)
+						{
+							this.real.checkLightFor(EnumSkyBlock.BLOCK, pos);
+						}
+					}
+				}
+			}
+		}
 	}
 
 	/**
