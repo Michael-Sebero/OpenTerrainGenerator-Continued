@@ -326,6 +326,8 @@ public final class ServerConfigProvider implements ConfigProvider
             String[] inheritMobsBiomeNames = stubInheritMobsBiomeName.split(",");
 	        for(String inheritMobsBiomeName : inheritMobsBiomeNames)
 	        {
+	            // "A, B" lists have spaces after the commas.
+	            inheritMobsBiomeName = inheritMobsBiomeName.trim();
 	            if (inheritMobsBiomeName.isEmpty())
 	            {
 	                // Not extending anything
@@ -705,8 +707,19 @@ public final class ServerConfigProvider implements ConfigProvider
         {
 			// Recursively fetch the saved ID from replacetobiomename, allowing chain replace
 			// The counter ensures it doesn't endlessly recurse
-			savedBiomeId = findSavedBiomeId(biomeConfig, otgIds2, 0);
-
+			int replaceToSavedId = findSavedBiomeId(biomeConfig, otgIds2, 0);
+			if (replaceToSavedId > -1)
+			{
+				savedBiomeId = replaceToSavedId;
+			} else {
+				// The biome to replace to isn't registered: a biome from a mod that isn't installed, or a name
+				// that matches no biome. Generate this biome as a normal biome with its own id instead of
+				// crashing (it would otherwise get id -1).
+				OTG.log(LogMarker.WARN, "Biome \"" + biomeConfig.getName() + "\" in world \"" + world.getName() + "\" has ReplaceToBiomeName: "
+					+ biomeConfig.replaceToBiomeName + ", but no biome by that name is registered (is the mod that adds it installed?)."
+					+ " It is generated as a normal biome with its own biome id instead.");
+				biomeConfig.replaceToBiomeName = "";
+			}
         }
 
         // Create biome
@@ -754,7 +767,7 @@ public final class ServerConfigProvider implements ConfigProvider
 		// This should mean it's a vanilla or modded biome
 		if (biomeConfig.replaceToBiomeName.contains(":"))
 		{
-			return getRequestedSavedId(biomeConfig.replaceToBiomeName);
+			return getRequestedSavedId(biomeConfig.replaceToBiomeName.trim());
 		}
 
 		// Find next biomeconfig from the array
@@ -779,13 +792,8 @@ public final class ServerConfigProvider implements ConfigProvider
 			// Once we get here, the config doesn't exist
 			// Try one last time, if that doesn't work, we throw an error
 
-            int id = getRequestedSavedId(biomeConfig.replaceToBiomeName);
-            if (id > -1 && (biomeConfig.replaceToBiomeName == null || biomeConfig.replaceToBiomeName.trim().length() == 0)) {
-				// It has a valid ID, let's just return that
-				return id;
-			}
-			OTG.log(LogMarker.FATAL, "Could not find replacing biome '" + biomeConfig.replaceToBiomeName + "' for biome '" + biomeConfig.getName()+"'");
-			throw new RuntimeException("Could not find replacing biome '" + biomeConfig.replaceToBiomeName + "' for biome '" + biomeConfig.getName()+"'");
+			// Returns -1 if it isn't registered either; the caller then makes the biome a normal biome.
+			return getRequestedSavedId(biomeConfig.replaceToBiomeName.trim());
 		}
 		// If this biome is a generation biome, return its ID. Else, continue the recursion.
 		if (nextConfig.replaceToBiomeName.isEmpty()) {

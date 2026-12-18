@@ -45,7 +45,9 @@ public class ForgeBiomeRegistryManager
 			String[] resourceLocationStringArr = resourceLocationString.split(":");
 			if(resourceLocationStringArr.length == 1) // When querying for biome name without domain search the local world's biomes 
 			{
-				ResourceLocation resourceLocation = new ResourceLocation(PluginStandardValues.MOD_ID.toLowerCase(), worldName + "_" + resourceLocationStringArr[0].replaceAll(" ", "_"));
+				ResourceLocation resourceLocation = new ResourceLocation(PluginStandardValues.MOD_ID.toLowerCase(), worldName.toLowerCase() + "_" + StringHelper.toComputerFriendlyName(resourceLocationStringArr[0].trim()));
+				// Same key as getOrCreateBiome registers the biome under, so names with characters other than letters,
+				// digits and spaces (an apostrophe or a dash, for example) are found too.
 				Biome requestedBiome = ForgeRegistries.BIOMES.getValue(resourceLocation);
 				return ((ForgeEngine)OTG.getEngine()).getBiomeRegistryManager().getBiomeRegistryId(requestedBiome);
 			}
@@ -150,7 +152,9 @@ public class ForgeBiomeRegistryManager
 
 
 		if (!JEID && (biomeIds.getSavedId() < 0 || biomeIds.getSavedId() >= 256)) {
-			 throw new RuntimeException("Could not allocate the requested id " + biomeIds.getSavedId() + " for biome " + biomeConfig.getName() + ". All available id's under 256 have been allocated\n" + ". To proceed, adjust your WorldConfig or use the ReplaceToBiomeName feature to make the biome virtual.");
+			 throw new RuntimeException("No free biome id for biome " + biomeConfig.getName() + " in world " + worldName + " (got " + biomeIds.getSavedId() + "):"
+				 + " all biome ids under 256 are in use. Install JustEnoughIDs, use fewer presets or dimensions, or make some biomes"
+				 + " virtual with ReplaceToBiomeName.");
 		 }
 
 	    ForgeBiome forgeBiome = new ForgeBiome(biome, biomeConfig, biomeIds);

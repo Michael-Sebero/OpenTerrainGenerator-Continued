@@ -28,12 +28,15 @@ import com.pg85.otg.forge.world.ForgeWorldSession;
 import com.pg85.otg.forge.world.WorldLoader;
 import com.pg85.otg.generator.ChunkBuffer;
 import com.pg85.otg.network.ServerConfigProvider;
+import com.pg85.otg.util.minecraft.defaults.BiomeRegistryNames;
 import com.pg85.otg.util.minecraft.defaults.DefaultMaterial;
 
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.Loader;
+import net.minecraftforge.fml.common.registry.ForgeRegistries;
 
 import static com.pg85.otg.forge.biomes.ForgeBiomeRegistryManager.JEID;
 
@@ -251,10 +254,35 @@ public class ForgeEngine extends OTGEngine
     			// This is a custom biome, not a virtual biome.
     			customBiomeIdsRequired++;
     		}
+    		else if(!replaceToBiomeExists(biomeConfig.replaceToBiomeName.trim(), loadedBiomes))
+    		{
+    			// A virtual biome whose ReplaceToBiomeName isn't registered gets its own id (see ServerConfigProvider).
+    			customBiomeIdsRequired++;
+    		}
     	}
     	return customBiomeIdsRequired;
     }
 	
+    private static boolean replaceToBiomeExists(String replaceToBiomeName, Map<String, BiomeConfig> presetBiomes)
+    {
+    	if(!replaceToBiomeName.contains(":"))
+    	{
+    		for(String presetBiome : presetBiomes.keySet())
+    		{
+    			if(presetBiome.equalsIgnoreCase(replaceToBiomeName))
+    			{
+    				return true;
+    			}
+    		}
+    		replaceToBiomeName = BiomeRegistryNames.getRegistryNameForDefaultBiome(replaceToBiomeName);
+    		if(replaceToBiomeName == null)
+    		{
+    			return false;
+    		}
+    	}
+    	return ForgeRegistries.BIOMES.containsKey(new ResourceLocation(replaceToBiomeName));
+    }
+
     @Override
     public Collection<BiomeLoadInstruction> getDefaultBiomes()
     {
